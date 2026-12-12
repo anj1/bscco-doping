@@ -11,6 +11,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -57,6 +58,78 @@ print(*resource.getrlimit(resource.RLIMIT_AS))''']
                 save_json(p, {'value': float('nan')})
             self.assertEqual(json.loads(p.read_text()), {'value': 1})
             self.assertEqual(list(p.parent.iterdir()), [p])
+
+
+class ApertureTests(unittest.TestCase):
+    def test_phase_parity(self):
+        from aperture_bound import phase_tables
+        with ctx.workprec(112):
+            n,i,j=20,1,7
+            phases=phase_tables([(1,0),(0,1),(1,-1)],n,10)
+            kx,ky=2*np.pi*(i+.5)/n,2*np.pi*(j+.75)/n
+            for a,b in ((1,0),(0,1),(1,-1)):
+                u=np.exp(1j*(a*kx+b*ky))
+                v=np.exp(1j*(b*kx+a*ky))
+                for odd,target in ((False,(u+v)/2),(True,(u-v)/2)):
+                    c,s=phases(i,j,a,b,odd=odd)
+                    self.assertLess(abs(complex(float(c),float(s))-target),2e-15)
+
+    def test_dressed_pair_displacements(self):
+        """Exercise the live interval contraction, independent of the stored result."""
+        import dressed_bound as db
+        from pair_check import explicit_response,check_unbinned
+        # Skip only the expensive Gaussian normal convolutions. Retain
+        # both anomalous tip kernels, phase projections and orbit sums.
+        class OnlyPairs(db.Satellites):
+            def finish(self,*args):
+                self.norms=()
+                self.low_plaquette=self.low_local=R(0)
+            def evaluate(self,E):
+                return [R(0)]*4
+
+        source='bound_cas2Jpt_archive_17_20_40.json'
+        record=json.loads((OUT/source).read_text())
+        heights=[59,65,71]
+        # The zero normal block is only a placeholder for combine_contact.
+        zero=[[0.,0.]]*9
+        info=dict(heights=heights,sigma_mv=20,source=source,order=[(0,0)],
+                  sheets=[[[zero]*10]]*2,low_tip=0.,low_sample=[0.,0.],z=1.,
+                  l1=[1.,1.],tip_z=1.,norms=[[1.,1.]]*3)
+        with ctx.workprec(112), patch.object(db,'Satellites',OnlyPairs):
+            data=db.combine_contact(info,*db.gather(record,info))
+        lo,hi,exact=check_unbinned(data,record,order=0)
+        self.assertTrue(np.all(lo>0))
+        self.assertTrue(np.all(hi-lo<1.e-7))
+        np.testing.assert_allclose(exact,explicit_response(record,heights),atol=1e-13,rtol=0)
+        # An even projection on both sides passes reflection symmetry but
+        # cancels the whole pair response of this cross-shaped contact.
+        data['pair']=[zero]*6
+        with self.assertRaisesRegex(ArithmeticError,'unbinned check outside interval'):
+            check_unbinned(data,record)
+
+    def test_archived_dressed_matrices(self):
+        from aperture import apertures, displacements
+        from wannier import surface
+        import csv
+        self.assertEqual(sum(sum(w['cross'].values()) for w in
+                             displacements({'cross':apertures()['cross']}).values()),25)
+        for path in sorted(OUT.glob('dressed_*_archive_*_d20.json')):
+            data=json.loads(path.read_text())
+            rec=json.loads((OUT/data['source']).read_text())
+            lo,hi=np.moveaxis(np.array(data['pair']).reshape(6,3,3,2),-1,0)
+            self.assertTrue(np.all(lo>0))
+            self.assertTrue(np.all(lo<=hi))
+            np.testing.assert_array_equal(lo,lo.transpose(0,2,1))
+            np.testing.assert_array_equal(hi,hi.transpose(0,2,1))
+            with (OUT/f"removal_{rec['model']}_extended.csv").open() as stream:
+                rows={int(r['iz']):r for r in csv.DictReader(stream)
+                      if r['area']=='cross' and r['p']==rec['p'] and r['route']=='coherent'
+                      and r['sigma_mv']=='20'}
+            for k,iz in enumerate(data['heights']):
+                _,w=surface(iz)
+                j=(lo[:,k,k]+hi[:,k,k])/2
+                full=j[np.minimum(np.arange(10),10-np.arange(10))]
+                self.assertAlmostEqual(float(rows[iz]['mean_j'])/(w@w)/full.mean(),1.,places=6)
 
 
 class NumericalTests(unittest.TestCase):

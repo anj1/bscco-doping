@@ -60,16 +60,22 @@ def interpolation(m,x,J,G,l,r):
     if flips==1:
         # Descartes and the strict endpoint signs force exactly one root.
         orient=1 if ratios[0]>0 else -1
-        lo,hi=R(0),R(1)
-        for _ in range(48):
-            mid=(lo+hi)/2
-            sign=top(mid/(1-mid))*orient
-            if sign>0:
-                lo=mid
-            elif sign<0:
-                hi=mid
-            else:
-                break
+        # Bisect the two bounds independently. Stopping at the first
+        # undecidable midpoint can discard most of the achieved accuracy.
+        def endpoint(positive):
+            a,b=R(0),R(1)
+            for _ in range(40):
+                mid=(a+b)/2
+                sign=top(mid/(1-mid))*orient
+                if (sign>0 if positive else not sign<0):
+                    a=mid
+                else:
+                    b=mid
+            return a if positive else b
+        lo,hi=endpoint(True),endpoint(False)
+        assert lo<hi
+        assert top(lo/(1-lo))*orient>0
+        assert hi==1 or top(hi/(1-hi))*orient<0
         result['crossing']=clip_bounds(lo.union(hi))
     return result
 
@@ -84,9 +90,9 @@ def audit(path):
         for i,iz in enumerate(data['heights']):
             j=[v[4*i] for v in J]
             g=[v[4*i] for v in G]
+            pair=clip_bounds(scalar(m,x,j,[R(1)]*len(m))[0])
             row=dict(model=rec['model'],p=rec['p'],route=route,iz=iz,
-                     A_pair_lo=clip_bounds(scalar(m,x,j,[R(1)]*len(m))[0])[0],
-                     A_pair_hi=clip_bounds(scalar(m,x,j,[R(1)]*len(m))[0])[1],
+                     A_pair_lo=pair[0],A_pair_hi=pair[1],
                      min_G=clip_bounds(min(v.lower() for v in g))[0],
                      max_G=clip_bounds(max(v.upper() for v in g))[1],
                      low_upper_pA=data.get('bound_pA_'+route))

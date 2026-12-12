@@ -11,7 +11,6 @@ if __name__=='__main__':
 import argparse
 from math import comb, factorial, frexp, ldexp
 import json
-import numpy as np
 from flint import arb_poly as Poly
 
 from aperture import apertures, displacements
@@ -21,7 +20,6 @@ from bridge_output import save_json
 from differential_bound import GaussianTip
 from proofmath import (R, Mat, ctx, rat, real, mesh, diagonal, err, clip_bounds)
 from response_model import OUT
-from sign_audit import read_ball
 
 
 def anchor(E):
@@ -260,12 +258,16 @@ def combine_contact(info,terms,metadata):
 
 
 def generate(model,p,verbose=False):
+    from pair_check import check_unbinned
     name=f'{model}_archive_{p}_160_640_d20'
     info=json.loads((OUT/f'aperture_bound_{name}.json').read_text())
     rec=json.loads((OUT/info['source']).read_text())
     with ctx.workprec(rec['precision']):
         data=combine_contact(info,*gather(rec,info,verbose))
-        save_json(OUT/f'dressed_{name}.json',data)
+    # A reflection-even calculation can pass the site symmetry check by
+    # cancelling identically. Check with explicit unsymmetrized phases too.
+    check_unbinned(data,rec)
+    save_json(OUT/f'dressed_{name}.json',data)
 
 
 if __name__=='__main__':

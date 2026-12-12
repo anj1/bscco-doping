@@ -137,7 +137,12 @@ def fourier(L,imag=False):
 
 
 def phase_tables(dists,n,L):
-    """Symmetrize the sample mesh under exchange of the two axes."""
+    """Project sample phases onto the stated parity under x-y exchange.
+
+    Normal densities are even. A particle-hole product has a single
+    d-wave gap and is odd. The separate tip projection does not replace
+    this sign on the sample side.
+    """
     def axis(offset):
         t=[(i+offset)*2*R.pi()/n for i in range(n)]
         return {d:([(u*d).cos() for u in t],[(u*d).sin() for u in t])
@@ -147,7 +152,7 @@ def phase_tables(dists,n,L):
         u,v=x[a][0][i],x[a][1][i]
         s,t=y[b][0][j],y[b][1][j]
         return u*s-v*t,v*s+u*t
-    def lookup(i,j,a,b,odd=False):
+    def lookup(i,j,a,b,*,odd):
         c,s=value(i,j,a,b)
         d,t=value(i,j,b,a)
         if odd:
@@ -207,7 +212,7 @@ def gather(record,heights=(59,65,71),side=3,sigma_mv=20,verbose=False):
         for key,weights in zip(tip.dists,kernels,strict=True):
             M=A*diagonal(weights)*At
             for a,b in delta[key]:
-                ca,sa=phases(x,y,a,b)
+                ca,sa=phases(x,y,a,b,odd=False)
                 dest=totals[sheet][a,b]
                 for i in range(L):
                     h=(i-a-b)%L
