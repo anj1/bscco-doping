@@ -1,4 +1,8 @@
 """Short-range correction for near cations from isolated ionic radial HF orbitals."""
+if __name__ == '__main__':
+    from bridge_limits import cap_memory
+    cap_memory()
+
 from functools import lru_cache
 import numpy as np
 from pyscf import gto,scf

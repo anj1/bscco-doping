@@ -1,4 +1,9 @@
 """All-electron quantum region with a formal-charge environment, ROHF reference."""
+if __name__ == '__main__':
+    from bridge_limits import cap_memory
+    cap_memory()
+
+from bridge_output import save_npz, save_npy
 from geometry import environment
 from pathlib import Path
 from functools import lru_cache
@@ -34,7 +39,7 @@ def build(i,extent=3,basis='def2-svp',rel=True,apical=False,df=False,embedding=1
             h+=np.load(file)
         else:
             value=pauli(m,xyz,q,rel,full=(embedding==2))
-            np.save(file,value)
+            save_npy(file,value)
             h+=value
     mf.get_hcore=lambda mol=None:h
     mf.energy_nuc=lru_cache(2)(mf.energy_nuc)
@@ -82,7 +87,7 @@ def reference(index,**kw):
             mf=mf.newton()
             mf.kernel()
         assert mf.converged
-        np.savez(file,C=mf.mo_coeff,occ=mf.mo_occ,eps=mf.mo_energy,E=mf.e_tot,xyz=m.atom_coords())
+        save_npz(file,C=mf.mo_coeff,occ=mf.mo_occ,eps=mf.mo_energy,E=mf.e_tot,xyz=m.atom_coords())
     assert np.sum(mf.mo_occ==1)==2
     D,labels,S=project(m)
     cols=[j for j,l in enumerate(labels) if 'dx2-y2' in l]

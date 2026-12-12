@@ -1,4 +1,8 @@
 """Exploratory spectral sum-rule and independent normal-state tests."""
+if __name__ == '__main__':
+    from bridge_limits import cap_memory
+    cap_memory()
+
 import numpy as np
 import json
 from scipy.optimize import brentq

@@ -1,6 +1,10 @@
 """Read independent screened matrix elements and displace the bilayer.
 The colored-marker readings determine structural derivatives only. No pairing data.
 """
+if __name__ == '__main__':
+    from bridge_limits import cap_memory
+    cap_memory()
+
 from pathlib import Path
 import numpy as np
 from response_model import HOME,save

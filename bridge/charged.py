@@ -1,4 +1,9 @@
 """Electron removal on the very same 144-electron cluster. No fitted charging terms."""
+if __name__ == '__main__':
+    from bridge_limits import cap_memory
+    cap_memory()
+
+from bridge_output import save_json, save_npz
 from spectral import as_holes,levels,bandlow,UNIT
 from determinants import two_body,annihilate
 from occupied import pack
@@ -59,7 +64,7 @@ def analyze(file,n,write=True):
     h,g=small(file,n)
     name=file.stem.removesuffix('_all')
     tag=name+f'_holes{n}'
-    if write:np.savez(OUT/(tag+'.npz'),h=h,g=g)
+    if write:save_npz(OUT/(tag+'.npz'),h=h,g=g)
     return solve(h,g,name,write)
 
 def midpoint(z):
@@ -84,7 +89,7 @@ def solve(h,g,name,write=False):
     bundle=dict(e0=e0,et=et,e3=e3,e3q=e3q,e4=e4,e4t=e4t,
                 J=J,V=Vc,VminusJ=Vs,twot=hop,cost=paircost)
     if write:
-        (OUT/(tag+'.json')).write_text(json.dumps({k:v.tolist() for k,v in bundle.items()},indent=2)+'\n')
+        save_json(OUT/(tag+'.json'), {k:v.tolist() for k,v in bundle.items()})
     # The following are independent tests of the projected state counting.
     spin2=et[0,0]-e0[0,1]
     triplet=et[0,1]<e0[2,0] and e0[1,0]<=et[0,1] and et[0,0]<=e0[1,1]

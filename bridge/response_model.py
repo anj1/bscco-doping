@@ -1,4 +1,5 @@
 """Convert four electronic calculations into a fixed structural perturbation."""
+from bridge_output import atomic_file, save_npz
 import csv,json
 from functools import lru_cache
 from pathlib import Path
@@ -19,7 +20,7 @@ TMP.mkdir(exist_ok=True)
 
 def save(name,rows):
     keys=list(dict.fromkeys(k for r in rows for k in r))
-    with (OUT/name).open('w',newline='') as f:
+    with atomic_file(OUT/name, newline='') as f:
         w=csv.DictWriter(f,fieldnames=keys)
         w.writeheader()
         w.writerows(rows)
@@ -98,7 +99,7 @@ def calculate(model,p,n=100,L=10,h=1,mode='archive',step=.0005,cache=True):
         _,err=constrained(cell,model.J,p,local,model.dJ,0,int(mode!='replay'))
         gap=cell.maps[2].copy()
         H.normalize(len(cell.e))
-        if cache:np.savez(path,p=local,gap=gap,err=err,even=H.even,odd=H.odd)
+        if cache:save_npz(path,p=local,gap=gap,err=err,even=H.even,odd=H.odd)
     np.testing.assert_allclose(H.even[0].sum(-1),2*local/(1+local),atol=1e-9,rtol=1e-9)
     assert err<3e-8 and gap.mean()>1.e-7
     H.phase_coordinate=x

@@ -1,4 +1,8 @@
 """Coherent weak tunneling limit, without an intrinsic spectral linewidth."""
+if __name__ == '__main__':
+    from bridge_limits import cap_memory
+    cap_memory()
+
 from response_model import calculate,tip,cluster_drive,save,P,Drive,OUT
 import numpy as np
 from functools import lru_cache

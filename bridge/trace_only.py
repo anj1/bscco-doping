@@ -1,4 +1,8 @@
 """Quasiparticle-only contact analysis. No phase modulation from measured images."""
+if __name__ == '__main__':
+    from bridge_limits import cap_memory
+    cap_memory()
+
 import csv
 from functools import lru_cache
 import numpy as np
@@ -90,7 +94,8 @@ def run(model,nseeds=4,nproc=3):
     import multiprocessing as mp
     grid=[(model,c,g,nseeds) for g in (.002,.004,.008) for c in (model.J,.055,.08)]
     calculate(model,.17,n=100)
-    with mp.get_context('fork').Pool(nproc) as pool:
+    from bridge_limits import share_memory
+    with share_memory(nproc), mp.get_context('fork').Pool(nproc) as pool:
         data=[r for group in pool.map(do_fit,grid) for r in group]
     save('contacts_'+model.name+'.csv',data)
     rows=[]

@@ -1,4 +1,9 @@
 """Choose the retained orbitals by diagonalizing the two-hole density, not by a fit."""
+if __name__ == '__main__':
+    from bridge_limits import cap_memory
+    cap_memory()
+
+from bridge_output import save_json, save_npz
 from occupied import pack
 from spectral import pencil,as_holes,UNIT
 from cluster import correlate
@@ -34,7 +39,7 @@ def orbitals(file):
     mf,_=reference(i,embedding=2)
     C[:,71:73],_=localize(mf,C[:,71:73])
     C[:,:73]=C[:,:73]@Q
-    np.savez(dst,C=C,occ=occ)
+    save_npz(dst,C=C,occ=occ)
     return C,occ
 
 def run(i,n=3,nev=True):
@@ -45,7 +50,7 @@ def run(i,n=3,nev=True):
     out=correlate(mf,C,n,nev,name)
     out.update(index=i,n=n,d=float(mf.mol.atom_coords(unit='Angstrom')[-1,2]),occ=occ.tolist(),
                discarded=float(occ[:-n].sum()))
-    (OUT/(name+'.json')).write_text(json.dumps(out,indent=2)+'\n')
+    save_json(OUT/(name+'.json'), out)
     log(i,n,out['J'],out['Jpt'])
     return out
 

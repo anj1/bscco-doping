@@ -1,4 +1,9 @@
 """Common electronic Hamiltonian for a singlet and triplet, with separate dynamical corrections."""
+if __name__ == '__main__':
+    from bridge_limits import cap_memory
+    cap_memory()
+
+from bridge_output import save_json, save_npz, save_npy
 import numpy as np
 from pyscf import mcscf,ao2mo,fci,mrpt
 from fragment import log,reference,active,EV,CACHE,OUT,cache_key
@@ -49,7 +54,7 @@ def correlate(mf,M,n,nev,name):
             # Keep the same active-orbital basis for both spin sectors.
             h,c=ci.get_h1eff(M)
             g=ao2mo.restore(1,ci.get_h2eff(M),n)
-            np.savez(OUT/(name+'.npz'),h=h,g=g,core=c)
+            save_npz(OUT/(name+'.npz'),h=h,g=g,core=c)
         data['st'[i]]=float(ci.e_tot)
         if nev:
             correction=mrpt.NEVPT(ci).kernel()
@@ -73,7 +78,7 @@ def run(index,extent=3,basis='def2-svp',rel=True,apical=False,df=False,embedding
         M=rotate(mf,list(range(2,n)))
         if opt:
             M=casscf(mf,M,n)
-            np.save(cache,M)
+            save_npy(cache,M)
     X=M[:,73-n:73]
     U=mf.mo_coeff[:,mf.mo_occ==1].T@mf.get_ovlp()@X
     span=np.linalg.svd(U,compute_uv=False)
@@ -82,7 +87,7 @@ def run(index,extent=3,basis='def2-svp',rel=True,apical=False,df=False,embedding
     row=correlate(mf,M,n,nev,name)
     d=mf.mol.atom_coords(unit='Angstrom')[-1,2]
     row.update(name=name,index=index,n=n,opt=opt,d=d,overlap=sv.min(),span=span.min(),**kw)
-    (OUT/(name+'.json')).write_text(json.dumps(row,indent=2)+'\n')
+    save_json(OUT/(name+'.json'), row)
     log(name,row['J'],row['Jpt'])
     return row
 

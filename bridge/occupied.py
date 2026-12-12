@@ -1,4 +1,9 @@
 """Tabulate bare Coulomb integrals on the 73-orbital subspace. No orbital frozen."""
+if __name__ == '__main__':
+    from bridge_limits import cap_memory
+    cap_memory()
+
+from bridge_output import save_npz
 from fragment import reference,project,CACHE,cache_key,log
 from pyscf import ao2mo
 import numpy as np
@@ -39,7 +44,7 @@ def pack(i,extent=3,n=3,rel=True,basis='def2-svp',apical=False,embedding=2):
     # Cu, ligand and core tags for dominance checks in the charged sectors.
     D,labels,S=project(mf.mol)
     ref=D.T@S@C
-    np.savez(file,h=h,V=V,core=core,ref=ref,labels=labels,ortho=error,weights=weights)
+    save_npz(file,h=h,V=V,core=core,ref=ref,labels=labels,ortho=error,weights=weights)
     log('wrote',file,weights,error)
     return file
 

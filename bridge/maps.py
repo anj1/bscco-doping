@@ -1,4 +1,8 @@
 """Separate W-tip spectral shape test and retrospective joint SJTM image check."""
+if __name__ == '__main__':
+    from bridge_limits import cap_memory
+    cap_memory()
+
 import hashlib,subprocess,sys,tempfile
 from pathlib import Path
 import numpy as np
@@ -106,7 +110,8 @@ def common(root,models):
 
 def run(pdf,models):
     assert hashlib.sha256(pdf.read_bytes()).hexdigest()=='38089807ab7038ee288650e88318c00ce019356a0867cc728617a627c2d9cd01'
-    with tempfile.TemporaryDirectory() as tmp:
+    from bridge_limits import share_memory
+    with share_memory(1), tempfile.TemporaryDirectory() as tmp:
         for page,label in [('14','edge'),('16','refmap'),('48','s8')]:
             subprocess.run(['pdfimages','-f',page,'-l',page,'-png',str(pdf),tmp+'/'+label],check=True)
         w=W_tip(Path(tmp))

@@ -1,4 +1,8 @@
 """Spin and density contractions kept separately in the projected bilayer."""
+if __name__ == '__main__':
+    from bridge_limits import cap_memory
+    cap_memory()
+
 from dataclasses import dataclass
 from functools import lru_cache
 import numpy as np

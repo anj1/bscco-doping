@@ -1,4 +1,8 @@
 """Cu2O9 quantum region and neutral, reflection-symmetric Evjen embedding."""
+if __name__ == '__main__':
+    from bridge_limits import cap_memory
+    cap_memory()
+
 from microscopic.structures import ROOT,parse
 from itertools import product
 from collections import Counter

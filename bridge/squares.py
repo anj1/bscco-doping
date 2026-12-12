@@ -1,4 +1,8 @@
 """Minimal open plaquette and bilayer from the independent screened interactions."""
+if __name__ == '__main__':
+    from bridge_limits import cap_memory
+    cap_memory()
+
 import numpy as np
 from functools import lru_cache
 from scipy import sparse

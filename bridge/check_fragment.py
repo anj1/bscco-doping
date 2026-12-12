@@ -1,4 +1,9 @@
 """Obtain simultaneous two-hole spin, separation and reduction certificates."""
+if __name__ == '__main__':
+    from bridge_limits import cap_memory
+    cap_memory()
+
+from bridge_output import save_json
 from occupied import pack
 from spectral import as_holes,pair_bound,UNIT,BITS
 from fragment import EV,OUT,log
@@ -64,7 +69,7 @@ def certify(file,nact,full=True,save=True):
         info['sizes'].append(out)
         log(label,n,out['low_eV'],out['high_eV'],out['weight_s'],out['weight_t'],out['gap_eV'])
     if full and save:
-        (OUT/(label+'_proof.json')).write_text(json.dumps(info,indent=2)+'\n')
+        save_json(OUT/(label+'_proof.json'), info)
     return info
 
 if __name__=='__main__':
