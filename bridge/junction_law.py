@@ -10,6 +10,7 @@ if __name__ == '__main__':
 
 from dataclasses import dataclass
 from functools import lru_cache
+from itertools import product
 import json
 from math import prod
 
@@ -56,12 +57,16 @@ class Junction:
                 (local[i]+shift)*(self.D[0][i]+self.D[1][i])/mass)
             assert read_ball(data['filtered']['G'][i]).overlaps(self.F[0][i]+self.F[1][i])
 
-    def response(self, a, b):
+    def channels(self, a, b):
         """The same real sheet amplitudes in both probes, with a common tip."""
         j, g = [], []
         for i in range(len(self.x)):
             j.append(sum(a[k]*b[k]*self.J[k][i] for k in (0, 1)))
             g.append(sum(a[k]**2*self.D[k][i]+b[k]**2*self.F[k][i] for k in (0, 1)))
+        return j, g
+
+    def response(self, a, b):
+        j, g = self.channels(a,b)
         if not all(v > 0 for v in g):
             raise ArithmeticError('nonpositive conductance')
         return j, g
@@ -216,7 +221,23 @@ def report(cell, coupling):
     data['boxes'] = []
     for radius in ('0', '.005', '.01', '.025', '.05', '.10', '.20'):
         r = rat(radius)
-        A, floor_j, floor_g, count = cell.box(r, R(1)/4, R(1)/2)
+        try:
+            A, floor_j, floor_g, count = cell.box(r, R(1)/4, R(1)/2)
+        except ArithmeticError:
+            # Reject the box only with an explicit witness. An interval
+            # failure alone would leave the status of this family open.
+            witness = None
+            for d, h, c in product((-r, R(0), r), (-r, R(0), r), (R(1)/2, R(1)/4)):
+                _, extreme = cell.channels([1+d, 1-d], [c*(1+h), c*(1-h)])
+                i = next((i for i, value in enumerate(extreme) if value < 0), None)
+                if i is not None:
+                    witness = dict(d=float(d), h=float(h), c=float(c), site=i, G=bounds(extreme[i]))
+                    break
+            if witness is None:
+                raise
+            data['boxes'].append(dict(depth=radius, failure='nonpositive conductance',
+                                      **witness))
+            continue
         remainder = weak_errors(cell, 3*(1+r)/2, coupling, theta)
         eps, bound = relative_amplitude_error(remainder, floor_j, floor_g)
         data['boxes'].append(dict(depth=radius, A=bounds(A), min_j=bounds(floor_j)[0],
@@ -238,6 +259,9 @@ def run(model='cas2Jpt'):
             save_json(OUT/f'junction_{model}_{round(100*p)}.json', data)
             print(p, data['finite_same'], data['finite_exchanged'], flush=True)
             for box in data['boxes']:
+                if 'failure' in box:
+                    rows.append(dict(model=model,p=p,depth=box['depth'],failure=box['failure']))
+                    continue
                 rows.append(dict(model=model, p=p, depth=box['depth'], low=box['finite'][0],
                                  high=box['finite'][1], error=box['harmonic_error'],
                                  min_G=box['min_G'], min_j=box['min_j']))

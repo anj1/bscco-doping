@@ -13,9 +13,9 @@ import numpy as np
 
 from bridge_output import save_json
 from form_bound import INDICES
-from junction_law import Junction, bounds, homogeneous, weak_errors, relative_amplitude_error
-from proofmath import Mat, R, rat, ctx, mat, midpoint, sup, eye, err, fro
-from response_model import OUT, save
+from junction_law import Junction, bounds, weak_errors, relative_amplitude_error
+from proofmath import Mat, R, rat, ctx, mat, midpoint, sup, eye, err
+from response_model import OUT
 from sign_audit import read_ball
 
 
@@ -92,6 +92,40 @@ def load_cell(p):
     return ContactBasis(json.loads((OUT/f'forms_cas2Jpt_archive_{p}_160_640_d20.json').read_text()))
 
 
+def rank_certificate(M):
+    """Neumann criterion for an exact right or left inverse, as appropriate."""
+    Y = mat(np.linalg.pinv(midpoint(M)))
+    m, n = M.nrows(), M.ncols()
+    defect = sup(eye(m)-M*Y) if m <= n else sup(eye(n)-Y*M)
+    if not defect < 1:
+        raise ArithmeticError('inconclusive rank test')
+    return dict(dimensions=[m,n], rank=min(m,n), defect=bounds(defect)[1],
+                inverse_norm_upper=bounds(sup(Y)/(1-defect))[1])
+
+
+def observability(cells):
+    checks = {}
+    # Fixing four individual signed Fourier amplitudes can complete the six
+    # reference constraints. These are theoretical inputs, not measured data.
+    probes = [(1,1), (2,0), (3,0), (3,2)]
+    basis = eye(len(INDICES)).tolist()
+    for k, label in enumerate(('even', 'odd')):
+        M = cells[17].propagators[k]
+        N = cells[12].propagators[k]
+        aug = Mat(M.tolist() + [basis[INDICES.index(i)] for i in probes])
+        checks[label] = dict(reference=rank_certificate(M),
+                             joint=rank_certificate(Mat(M.tolist()+N.tolist())),
+                             probes=probes, completed=rank_certificate(aug))
+    # If only the sum over sheets is available, six readings at one doping
+    # are compatible with arbitrary signed profiles at the second doping.
+    def joint(ps):
+        return Mat([a+b for p in ps for a,b in zip(
+            cells[p].propagators[0].tolist(), cells[p].propagators[1].tolist())])
+    for ps in ((17,12), (17,16,19), (17,12,14,21), tuple(cells)):
+        checks['_'.join(map(str,ps))] = rank_certificate(joint(ps))
+    return checks
+
+
 def witness(cell,path):
     a,b,g = path.lift(cell)
     # max over sheets of l1 coefficient norm bounds the filtered operator.
@@ -112,11 +146,13 @@ def run():
     if not __debug__:
         raise RuntimeError('assertions must be enabled')
     with ctx.workprec(112):
-        path = NullPath(load_cell(17))
+        cells = {p: load_cell(p) for p in (12,14,16,17,19,21)}
+        path = NullPath(cells[17])
         output = path.record()
+        output['rank_checks'] = observability(cells)
         output['results'] = []
-        for p in (12,14,16,17,19,21):
-            value = witness(load_cell(p),path)
+        for p, cell in cells.items():
+            value = witness(cell,path)
             output['results'].append(value)
             print(p, value['plus']['finite'],value['minus']['finite'],flush=True)
         save_json(OUT/'hidden_path.json',output)

@@ -31,7 +31,9 @@ theorem schur {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
       simpa only [map_sub] using congrArg A res
     calc
       y-w = (w - A y) - w := congrArg (fun v => v-w) res
-      _ = A (A y) - A w := by rw [sub_right_comm, sub_self, zero_sub, h, neg_sub]
+      _ = -(A y) := by rw [sub_right_comm, sub_self, zero_sub]
+      _ = -(A w - A (A y)) := congrArg Neg.neg h
+      _ = A (A y) - A w := neg_sub _ _
   rw [← inner_sub_right, ww, inner_sub_right]
   calc
     _ ≤ |⟪w, A (A y)⟫| + |⟪w, A w⟫| := abs_sub _ _
@@ -84,10 +86,10 @@ theorem propagate {p : Site} {jl ju gl gu e lo hi : ℝ}
   have em : 0 < 1-e := by linarith
   have hx := em.trans_le f
   have low : (1-e)*jl/gu ≤ p.factor*|p.pair|/p.conductance :=
-    div_le_div₀ (mul_le_mul f a hj.le hx.le) (by positivity) hG d
+    div_le_div₀ (by positivity) (mul_le_mul f a hj.le hx.le) hG d
   have high : p.factor*|p.pair|/p.conductance ≤ (1+e)*ju/gl :=
-    div_le_div₀ (mul_le_mul g b (abs_nonneg _) (hx.trans_le g).le)
-      (by have := hj.trans_le (a.trans b); have := hx.trans_le g; positivity) hg c
+    div_le_div₀ (mul_nonneg (hx.trans_le g).le (hj.trans_le (a.trans b)).le)
+      (mul_le_mul g b (abs_nonneg _) (hx.trans_le g).le) hg c
   exact ⟨lower.trans (pow_le_pow_left₀ (by positivity) low 2),
     (pow_le_pow_left₀ (by positivity) high 2).trans upper⟩
 
