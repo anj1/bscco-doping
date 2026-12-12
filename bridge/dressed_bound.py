@@ -253,7 +253,10 @@ def combine_contact(info,terms,metadata):
               pair=contract_map(terms[4:]))
     for label in ('local','plaquette'):
         low=real(info['low_tip'])+real(metadata['low_'+label])
-        data['bound_pA_'+label]=low_bound(dict(info,low_tip=clip_bounds(low)[1]),5,R(0),range(n))
+        # After completing the removal sum the occupied mass is (1-p_t)/2,
+        # larger than the coherent residue used by aperture_cone.
+        data['bound_pA_'+label]=low_bound(dict(info,low_tip=clip_bounds(low)[1]),5,R(0),
+                                         range(n),occupied_upper=(1-rat('.17'))/2)
     return data
 
 

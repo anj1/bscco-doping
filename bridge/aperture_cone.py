@@ -70,8 +70,12 @@ def row_bound(U):
     return min(candidates,key=lambda z:z[0])
 
 
-def low_bound(info,n,depth,indices):
-    """Absolute current bound with a 1 meV standard-deviation probe."""
+def low_bound(info,n,depth,indices,*,occupied_upper=None):
+    """Forward current bound with a 1 meV standard-deviation probe.
+
+    The high-energy tail needs a bound on *all* occupied tip weight.
+    The coherent residue suffices only for an undressed contact.
+    """
     norm=max(real(info['norms'][i][1]) for i in indices)
     # Keep the dimensionful calibration out of the sign result. Each site
     # has total absolute envelope <= 1, with an arbitrary depth per term.
@@ -81,7 +85,9 @@ def low_bound(info,n,depth,indices):
     # The forward transition suffices for an upper bound on signed current.
     ms=sum(map(real,info['low_sample']))
     mt=real(info['low_tip'])
-    tail=real(info['l1'][1])**2*real(info['z'])*real(info['tip_z'])*R(-50).exp()
+    if occupied_upper is None:
+        occupied_upper=real(info['tip_z'])
+    tail=real(info['l1'][1])**2*real(info['z'])*occupied_upper*R(-50).exp()
     return clip_bounds(pa*(n*norm*(1+depth))**2*peak*(ms*mt+tail))[1]
 
 
