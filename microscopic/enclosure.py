@@ -119,7 +119,7 @@ class Certificate:
         G=adj(R)*self.dual*R
         return checked(1/positive(self.w_out,'outside energy')+gram_norm(G),'inverse defect').upper()
 
-    def thermal(self,beta,heat_out,reference=0,reserve=('0.4','0.6','0.8','0.95','0.99'),heat_all=None):
+    def thermal(self,beta,heat_out,reference=0,reserve=('0.4','0.6','0.8','0.95','0.99','0.999'),heat_all=None):
         """heat_out(t) bounds tr_Q exp(-tW). Energy offsets are immaterial.
         Analytic spectral comparison avoids eigengap tests and eigenvalue sorting.
         """

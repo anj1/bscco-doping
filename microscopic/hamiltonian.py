@@ -12,7 +12,7 @@ from functools import lru_cache
 from itertools import product,combinations,combinations_with_replacement
 from math import comb,prod
 from flint import acb,acb_mat,arb
-from instrument import real,positive,checked
+from instrument import real,positive,checked,Unresolved
 from enclosure import Certificate,identity,adj
 from sector import cube,abs3,num
 
@@ -163,9 +163,11 @@ class Hamiltonian:
         d=sum((s.number*s.charge**2/m for s,m in ions),arb(0))
         self.omitted_variance=arb(0)
         if self.radiation is not None:
-            self.omitted_variance,w=self.radiation.uv_bound(self.L,self.c,self.volume)
+            self.omitted_variance,w,rel=self.radiation.omitted(
+                self.L,self.c,self.volume,self.metric,extra=20 if ne>8 else 0)
             self.omitted_frequency=w
-            g+=4*self.omitted_variance/w
+            g+=4*rel
+        self.field_coefficient=g
         # For the form, creation and annihilation are conjugate, so the
         # linear terms cost no photon vacuum energy. Keep the square
         # D=(p-ZA/c)^2/(2 M) with a fraction <=1, then drop its A^2 term.
@@ -194,8 +196,8 @@ class Hamiltonian:
                for a,s in enumerate(self.species)]
         self.comparison='hardy'
         self.wparticle=hardy
-        if comparison not in ('hardy','momentum','auto'):raise ValueError('Comparison choice')
-        if comparison!='hardy':
+        if comparison not in ('hardy','momentum','stability','auto'):raise ValueError('Comparison choice')
+        if comparison in ('momentum','auto'):
             # For each particle take half the charge of every touching pair.
             # Bounds use the exact Euclidean convolution pi^3 / |k|.
             qtot=sum(abs(s.charge)*s.number for s in self.species)
@@ -220,6 +222,21 @@ class Hamiltonian:
                     off=v
             elif comparison=='momentum':
                 raise ValueError('The momentum proof is not coercive on this sector')
+        self.hardy_offset=off if self.comparison=='hardy' else None
+        self.additional_offset=external
+        if comparison in ('stability','auto') and ne and ions:
+            from stability import form
+            try:
+                u,weights=form(self)
+            except Unresolved:
+                if comparison=='stability':raise
+            else:
+                if u<off or comparison=='stability':
+                    self.comparison='stability'
+                    self.wparticle=weights
+                    off=u
+        elif comparison=='stability':
+            raise ValueError('No electron-nucleus pairs')
         self.shift=(off+external).upper()+1
         self.wlight=[e/2 for e in self.bands]
         for w in self.wparticle+self.wlight:positive(w,'free comparison weight')
@@ -322,20 +339,22 @@ class Hamiltonian:
                             if j:out[(j[0],n)]+=coeff*dv*du*g[1]*j[1]
         return out
 
-    def count(self,K,N):
-        m=(2*K+1)**3
+    def count(self,K,N,axes=3):
+        if axes not in (1,2,3) or min(K,N)<0:raise ValueError('Invalid basis')
+        m=(2*K+1)**axes
         pieces=[]
         for g in self.species:
             a=m*g.spin_states
             pieces.append(comb(a,g.number) if g.fermion else comb(a+g.number-1,g.number))
         return prod(pieces)*comb(len(self.modes)+N,N)
 
-    def basis(self,K,N):
+    def basis(self,K,N,axes=3):
         if min(K,N)<0:raise ValueError('Negative cutoff')
         occ=[]
+        momenta=tuple(q+(0,)*(3-axes) for q in product(range(-K,K+1),repeat=axes))
         for g in self.species:
             op=combinations if g.fermion else combinations_with_replacement
-            occ.append(op(product(cube(K),range(g.spin_states)),g.number))
+            occ.append(op(product(momenta,range(g.spin_states)),g.number))
         for s in product(*occ):
             for n in samples(len(self.modes),N):yield s,n
 
@@ -424,12 +443,12 @@ class Hamiltonian:
             share+=self.radiation.log_partition(self.L,self.c,t)
         return min((initial*share).upper(),initial.upper())
 
-    def build(self,K,N,R=None):
+    def build(self,K,N,R=None,axes=3):
         """Generate full finite block and rigorous residual matrices."""
         if R is None:R=self.radius
-        if not self.count(K,N):raise ValueError('Pauli principle excludes the entire cube')
-        D=self.count(K,N)
-        basis=list(self.basis(K,N))
+        if not self.count(K,N,axes):raise ValueError('Pauli principle excludes the entire cube')
+        D=self.count(K,N,axes)
+        basis=list(self.basis(K,N,axes))
         index={q:i for i,q in enumerate(basis)}
         assert len(basis)==D==len(index)
         A=acb_mat(D,D)
@@ -457,9 +476,9 @@ class Hamiltonian:
         bp,dp=self.photon_tail(K,N)
         b+=bp
         d+=dp
-        w=self.outside(K,N)
+        w=self.outside(K if axes==3 else 0,N)
         cert=Certificate(A+I*self.shift,self.shift,adj(B)*C+I*d,adj(B)*B+I*b,w)
         def heat_out(t):
             t=positive(real(t),'heat time')
-            return min(((-t*w/2).exp()*self.heat(t/2)).upper(),self.heat_omitted(K,N,t))
+            return min(((-t*w/2).exp()*self.heat(t/2)).upper(),self.heat_omitted(K if axes==3 else 0,N,t))
         return cert,heat_out,basis

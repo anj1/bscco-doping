@@ -44,6 +44,32 @@ class Cavity:
         omega=2*arb.pi()*c/L*(self.shell+1)
         return eta.upper(),omega.lower()
 
+    def omitted(self,L,c,volume,metric,extra=0):
+        # Sum explicitly through a shell and use an integral majorant
+        # for the rest. Multiplicity counts all octants and polarizations.
+        crude,w=self.uv_bound(L,c,volume)
+        K=max(self.shell,extra)
+        if K==self.shell:return crude,w,(crude/w).upper()
+        from itertools import product
+        k=real(self.scale)
+        a=2*arb.pi()*c/L
+        squares=[[d*d*j*j for j in range(K+1)]for d in metric]
+        f=g=arb(0)
+        for q in product(range(K+1),repeat=3):
+            if max(q)<=self.shell:continue
+            m2=real(sum(u[j] for u,j in zip(squares,q)))
+            # Two transverse polarizations, and both signs of each
+            # nonzero momentum component.
+            mult=2**(4-q.count(0))
+            F=mult/(1+m2/k**2)**2
+            f+=F/m2.sqrt()
+            g+=F/m2
+        f+=52*k**4/(2*K**2)
+        g+=52*k**4/(3*K**3)
+        eta=(f*L/(c*volume)).upper()
+        rel=(g*L/(a*c*volume)).upper()
+        return min(eta,crude),w,min(rel,(crude/w).upper())
+
     def log_partition(self,L,c,t):
         # Tr exp(-t H_ph/2) on the omitted free Fock space.
         y=(-t*arb.pi()*c/L).exp()

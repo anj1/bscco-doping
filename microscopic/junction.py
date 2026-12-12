@@ -28,6 +28,8 @@ class Cut:
     cayley: tuple=()
     limit: int=2048
     window: object=None
+    axes: int=3
+    dual: bool=True
 
 @dataclass(frozen=True)
 class Meter:
@@ -57,11 +59,13 @@ class Meter:
         index={s:i for i,s in enumerate(basis)}
         n=len(basis)
         m=acb_mat(n,n)
-        cc={q:self.fourier(q) for q in cube(2*K)}
+        @lru_cache(None)
+        def coeff(q):return self.fourier(q)
+        points=[sorted({u[0] for s,n in basis for u in s[a]})for a in range(len(w))]
         for j,(state,ph) in enumerate(basis):
             for a,u,c,g in h.indices(state):
-                for k in cube(K):
-                    coef=cc[add(k,scale(-1,u[0]))]*w[a]
+                for k in points[a]:
+                    coef=coeff(add(k,scale(-1,u[0])))*w[a]
                     if coef.is_zero():continue
                     for ob,amp in h.branch(a,u,k):
                         rec=apply(c,a,ob,True,h.fermi)
@@ -75,9 +79,9 @@ class Meter:
         return m-identity(n)*z,z,positive(r,'meter radius')
 
 def prepare(h,cut):
-    D=h.count(cut.k,cut.photons)
+    D=h.count(cut.k,cut.photons,cut.axes)
     if D>cut.limit:raise Unresolved(f'Projection needs {D.bit_length()} bits to count its states. Dense dimension limit is {cut.limit}.')
-    cert,heat,basis=h.build(cut.k,cut.photons,cut.halo)
+    cert,heat,basis=h.build(cut.k,cut.photons,cut.halo,cut.axes)
     if cut.window is not None:
         from registration import condition
         k=cut.k-cut.window.radius
@@ -123,7 +127,7 @@ class PulsedJunction:
             d=tuple(Potential(f.k,sign*real(f.cosine),sign*real(f.sine),f.species) for f in drive)
             v=Hamiltonian(h.species,h.box,h.c,h.modes[:h.explicit_modes],h.fields+d,
                           h.comparison,h.radiation)
-            c,_,axis=v.build(cut.k,cut.photons,cut.halo)
+            c,_,axis=v.build(cut.k,cut.photons,cut.halo,cut.axes)
             if axis!=basis:raise ArithmeticError('Inconsistent basis')
             return c
         self.pos=probe(1)
@@ -136,6 +140,7 @@ class PulsedJunction:
         self.drive_norm=self.drive_norm.upper()
         self.Q=(self.pos.B-self.neg.B-self.I*(self.pos.shift-self.neg.shift))/2
         self.measurements=0
+
 
     def at(self,V):
         # The projected Hamiltonian is affine. Both residual Gramians
@@ -158,7 +163,7 @@ class PulsedJunction:
             if t.is_zero():
                 estimates.append((self.base,arb(0)))
                 continue
-            U,track=trajectory(c,rho,t)
+            U,track=trajectory(c,rho,t,self.cut.dual)
             mid=expectation(U*rho*adj(U)*self.readout)
             options=[arb(2),*track.values()]
             for K,N in self.cut.cayley:
@@ -169,12 +174,14 @@ class PulsedJunction:
         d=plus_error(v-u,error)
         return d.intersection(arb(0,(2*self.radius).upper()))/self.time
 
-    def conductance(self,V,step):
+    def conductance(self,V,step,method='derivative'):
         x=real(V)
         h=positive(real(step),'derivative increment')
         # Charge-difference meter, duration and operator norms enter a
         # third-derivative Taylor bound; all gate preparations are held fixed.
         a,b=self.current(x+h),self.current(x-h)
+        if method=='square':return (a-b)/(2*h)
+        if method!='derivative':raise ValueError('Unknown differential measurement')
         return slope_by_stencil(a,b,h,self.time+self.delay,self.drive_norm,2*self.radius/self.time)
 
     def sweep(self,biases,depth=24):
@@ -182,15 +189,15 @@ class PulsedJunction:
         return Sweep(V,[self.current(v) for v in V],[self.current(-v) for v in V],
                      self.current(0)).certify(depth=depth)
 
-def read_pixel(low,high,subgap,win1,win2,top,increment,depth=24):
+def read_pixel(low,high,subgap,win1,win2,top,increment,depth=24,method="derivative"):
     """Read one site using two fully specified, registered boundary settings.
     win1, win2 contain the retained overlap voltages after masking. top is
     the signed above-gap normalization voltage.
     """
     peak=low.sweep(subgap,depth)
-    A=[(v,low.conductance(v,increment)) for v in win1]
-    B=[(v,high.conductance(v,increment)) for v in win2]
-    R=transfer(A,B,high.conductance(top,increment))
+    A=[(v,low.conductance(v,increment,method)) for v in win1]
+    B=[(v,high.conductance(v,increment,method)) for v in win2]
+    R=transfer(A,B,high.conductance(top,increment,method))
     return dict(g0=peak.g0,im=peak.im,Vc=peak.width,G=1/R,R=R,
                 P=peak.g0*R**2,aux=peak.im*R**2)
 
