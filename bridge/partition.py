@@ -9,8 +9,6 @@ if __name__ == '__main__':
     cap_memory()
 
 import json
-import sys
-
 import numpy as np
 from pyscf import mcscf, mrpt
 from bridge_output import save_json, save_npy
@@ -77,11 +75,19 @@ def run(i, natural=False):
         raise ArithmeticError('common magnetic span')
     data = [verify(mf,M,M,s) for s in (0,1)]
     for k, d in zip('st',data):
-        np.testing.assert_allclose(d['E'],inputs[k],atol=1e-9,rtol=0)
-        np.testing.assert_allclose(d['auto'],inputs['e'+k],atol=1e-9,rtol=0)
-    result = dict(index=i, d=inputs['d'], J=inputs['J'], conventional=inputs['Jpt'],
+        if not natural:
+            # Fixed-ligand runs read the very same cached orbital matrix.
+            np.testing.assert_allclose(d['E'],inputs[k],atol=1e-9,rtol=0)
+            np.testing.assert_allclose(d['auto'],inputs['e'+k],atol=1e-9,rtol=0)
+    # Natural orbitals are reconstructed from a fresh two-orbital solve.
+    # Compare both corrections on these orbitals, retaining all changes
+    # relative to the deposited energies as separate diagnostics.
+    J = EV*(data[1]['E']-data[0]['E'])
+    default = J+EV*(data[1]['auto']-data[0]['auto'])
+    result = dict(index=i, d=inputs['d'], J=J, conventional=default,
                   magnetic=float(min(sv)), span=float(min(span)),
-                  Jpt=inputs['J']+EV*(data[1]['kept']-data[0]['kept']), states=data)
+                  Jpt=J+EV*(data[1]['kept']-data[0]['kept']), states=data,
+                  change_J=J-inputs['J'],change_default=default-inputs['Jpt'])
     if i == 3:
         # Rotate the active basis but preserve its span, to test the interface.
         rotate = np.eye(3)-2*np.outer([1.,2.,3.],[1.,2.,3.])/14

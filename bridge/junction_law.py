@@ -192,7 +192,7 @@ def relative_amplitude_error(errors, lower_j, lower_g):
     return e, 4*e/(1-e)**2
 
 
-def report(cell, coupling=rat('1e-9')):
+def report(cell, coupling):
     """One symmetric normal data set, two signs of the odd sheet coefficient."""
     a = [R(1), R(1)]
     b0, b1 = R(1)/4, R(3)/8
@@ -214,7 +214,7 @@ def report(cell, coupling=rat('1e-9')):
                 relative_error=bounds(relative), harmonic_error=bounds(error),
                 finite_same=bounds(reference+err(error)), finite_exchanged=bounds(alternate+err(error)))
     data['boxes'] = []
-    for radius in ('0', '.025', '.05', '.10', '.20'):
+    for radius in ('0', '.005', '.01', '.025', '.05', '.10', '.20'):
         r = rat(radius)
         A, floor_j, floor_g, count = cell.box(r, R(1)/4, R(1)/2)
         remainder = weak_errors(cell, 3*(1+r)/2, coupling, theta)
@@ -245,4 +245,7 @@ def run(model='cas2Jpt'):
 
 
 if __name__ == '__main__':
-    run()
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--model', default='cas2Jpt')
+    run(parser.parse_args().model)

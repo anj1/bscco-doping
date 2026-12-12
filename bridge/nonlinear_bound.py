@@ -109,7 +109,7 @@ def projections(Q, basis, h, f):
     return Mat([row.entries() for row in rows]), U, V
 
 
-def evaluate_block(H, basis, h, f, S, tip, beta, variation, differential):
+def evaluate_block(H, basis, h, f, S, tip, beta, variation, differential, forms=None):
     values, lam, Q, residual = eig_frame(H)
     rho = fro(residual)
     gap = min(abs(v) for v in lam)-rho-variation
@@ -128,6 +128,8 @@ def evaluate_block(H, basis, h, f, S, tip, beta, variation, differential):
     derivative = slope*A.transpose()
 
     anomalous = S*U*diagonal(tip.kernel(values))*V.transpose()*S
+    if forms is not None:
+        forms.observe(h, f, anomalous, differential[350].frame)
     current = Mat([[(average(Aj, f)*anomalous).trace()] for Aj in basis])
     # The trace against a symmetric test matrix uses either off-diagonal block.
     kernel_lip = 1/(gap*(gap+tip.minimum))
@@ -157,15 +159,15 @@ def observables(counts, x, local, gaps, currents):
 
 
 def certify(model, p=.17, n=20, nt=40, mode='archive', L=10, h=1, radius='2e-12',
-            sigma_mv=None, spectroscopy=False):
+            sigma_mv=None, spectroscopy=False, form_factors=False):
     if not __debug__:
         raise RuntimeError('certificate requires assertions')
     if L < 3 or not 0 < h < L or gcd(h, L) != 1 or n < L or n % L:
         raise ValueError('expected a full period and a compatible sample mesh')
     with ctx.workprec(112):
-        if spectroscopy and sigma_mv is None:
-            raise ValueError('spectroscopy requires a bias resolution')
-        return _certify(model, p, n, nt, mode, L, h, radius, sigma_mv, spectroscopy)
+        if (spectroscopy or form_factors) and sigma_mv is None:
+            raise ValueError('contact probes require a bias resolution')
+        return _certify(model, p, n, nt, mode, L, h, radius, sigma_mv, spectroscopy, form_factors)
 
 
 @lru_cache(maxsize=1)
@@ -175,7 +177,7 @@ def _tip(n, coefficient, precision, sigma_mv):
     return Tip(n, rat(coefficient), sigma_mv=sigma_mv)
 
 
-def _certify(model, p, n, nt, mode, L, h, radius, sigma_mv, spectroscopy):
+def _certify(model, p, n, nt, mode, L, h, radius, sigma_mv, spectroscopy, form_factors):
     counts, cos, basis = fields(L)
     k = len(counts)
     x = [-cos[(j*h) % L] for j in range(k)]
@@ -203,6 +205,10 @@ def _certify(model, p, n, nt, mode, L, h, radius, sigma_mv, spectroscopy):
     Z, S = field(z), field([v.sqrt() for v in z])
     differential = None
     sheets = []
+    forms = [None, None]
+    if form_factors:
+        from form_bound import Forms
+        forms = [Forms(basis) for _ in range(2)]
     if sigma_mv is not None:
         from differential_bound import Differential
         differential = Differential(tip.normal, basis, S)
@@ -230,7 +236,7 @@ def _certify(model, p, n, nt, mode, L, h, radius, sigma_mv, spectroscopy):
         normal = average(Z, e)+average(B, de)+V+average(C, hform)
         H = block_matrix(normal, average(G, fform))
         val, diff, j, bound, rho, floor = evaluate_block(H, basis, hform, fform, S,
-                                                     tip, beta, variation, detector)
+                                                     tip, beta, variation, detector, forms[sheet])
         residual += val
         jac += diff
         current += j
@@ -287,6 +293,10 @@ def _certify(model, p, n, nt, mode, L, h, radius, sigma_mv, spectroscopy):
                 mass=[interval(m/2) for m in mass],
                 direct=[interval(g/2) for g in direct],
                 filtered=[interval(g/2) for g in filtered]))
+            if form_factors:
+                collector = forms[len(result['sheets'])-1]
+                result['sheets'][-1]['forms'] = collector.result(
+                    blocks, err(error/blocks), detector.errors(perturbation)[1]/2)
             if spectroscopy:
                 spectrum = {}
                 for bias, sensor in sweep.items():
@@ -311,18 +321,21 @@ def main():
     parser.add_argument('--period', type=int, choices=[10, 19], default=10)
     parser.add_argument('--sigma-mv', type=int, help='also bound Gaussian dI/dV at +350 mV')
     parser.add_argument('--spectroscopy', action='store_true', help='resolve 150 to 350 mV by sheet')
+    parser.add_argument('--form-factors', action='store_true', help='resolve finite-range hopping forms')
     args = parser.parse_args()
+    if args.spectroscopy and args.form_factors:
+        parser.error('use separate output files for each probe')
     model = drive_by_name(args.model)
     L, h = (10, 1) if args.period == 10 else (19, 2)
     for p in args.p:
         result = certify(model, p, args.n, args.nt, args.mode, L, h, sigma_mv=args.sigma_mv,
-                         spectroscopy=args.spectroscopy)
+                         spectroscopy=args.spectroscopy, form_factors=args.form_factors)
         tag = f'{model.name}_{args.mode}_{round(100*p)}_{args.n}_{args.nt}'
         if L != 10:
             tag += f'_{L}_{h}'
         if args.sigma_mv is not None:
             tag += f'_d{args.sigma_mv}'
-        prefix = 'spectrum' if args.spectroscopy else 'bound'
+        prefix = 'spectrum' if args.spectroscopy else 'forms' if args.form_factors else 'bound'
         path = OUT/f'{prefix}_{tag}.json'
         save_json(path, result)
         print(path.name, 'A', result['A'], 'A_pair', result['A_pair'], flush=True)

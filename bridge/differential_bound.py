@@ -102,8 +102,10 @@ class Differential:
         self.total += Mat([[(A*T).trace() for T in tests] for A in self.basis])
         self.blocks += 1
         self.inverse_gap += 1/(2*gap)
+        if bias_mv == 350:
+            self.frame = (W, g1)
 
-    def measures(self, perturbation):
+    def errors(self, perturbation):
         # The projector changes by <= perturbation/(2g). The differentiated
         # kernel has derivative bounded by sigma^-3 on the positive half-line,
         # and a jump across the gap bounded by sigma^-2.
@@ -111,6 +113,10 @@ class Differential:
         inverse = self.inverse_gap/self.blocks
         mass_error = err(perturbation*inverse)
         kernel_error = err(perturbation*(1/sigma+inverse)/sigma**2)
+        return mass_error, kernel_error
+
+    def measures(self, perturbation):
+        mass_error, kernel_error = self.errors(perturbation)
         mass, direct, filtered = [], [], []
         for m, a, b in (self.total/self.blocks).tolist():
             m += mass_error

@@ -133,6 +133,40 @@ theorem topLayer (p q p' q' : Path) (hp : samePowers p p') (hq : samePowers q q'
     (mul_nonneg (sub_nonneg.mpr a) (sub_nonneg.mpr b))
     (mul_nonneg (sub_nonneg.mpr c) (sub_nonneg.mpr d))) j k
 
+/-- Reversing a known real mixing of the parity channels measures the
+missing cross term using only a normal intensity. -/
+theorem mixer (p : Path) (c s : ℝ) :
+    (c*even p+s*odd p)^2 - (c*even p-s*odd p)^2 = 4*c*s*depth p := by
+  unfold even odd depth
+  ring
+
+/-- One step in a tridiagonal evanescent mode. The input inequality
+follows from the triangle inequality for hopping bounded by one and
+detuning at least 5/2. No assumption on the hopping signs is needed. -/
+theorem decayStep (a b c : ℝ) (h : 5*|b| ≤ 2*|a| + 2*|c|)
+    (hc : 2*|c| ≤ |b|) : 2*|b| ≤ |a| := by linarith
+
+theorem evanescent (v : ℕ → ℝ) (n : ℕ)
+    (boundary : 2*|v (n+1)| ≤ |v n|)
+    (barrier : ∀ i < n, 5*|v (i+1)| ≤ 2*|v i| + 2*|v (i+2)|) :
+    2^n*|v n| ≤ |v 0| := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    have step := decayStep _ _ _ (barrier n (by omega)) boundary
+    have prev := ih step (fun i hi => barrier i (by omega))
+    rw [pow_succ, mul_assoc]
+    exact (mul_le_mul_of_nonneg_left step (by positivity)).trans prev
+
+theorem evanescentDominates (v : ℕ → ℝ) (n : ℕ)
+    (boundary : 2*|v (n+1)| ≤ |v n|)
+    (barrier : ∀ i < n, 5*|v (i+1)| ≤ 2*|v i| + 2*|v (i+2)|) :
+    (v n)^2 ≤ (v 0)^2 := by
+  have h : (1 : ℝ) ≤ 2^n := one_le_pow₀ (by norm_num)
+  have k := evanescent v n boundary barrier
+  rw [sq_le_sq]
+  exact (le_mul_of_one_le_left (abs_nonneg _) h).trans k
+
 /-- Signed moments of the two allowed maps. Any fixed positive denominator
 and estimator weights have already been absorbed into w. -/
 def moment (w u v : ι → ℝ) := ∑ i ∈ s, w i*(u i+v i)^2
@@ -156,5 +190,34 @@ theorem identifiable (w u v : ι → ℝ) :
       |cross s w u v| < |diagonal s w u v| := by
   rw [(split s w u v).1, (split s w u v).2, ← sq_lt_sq]
   constructor <;> intro h <;> nlinarith
+
+/-- The correction lives in the span of Y. Any verified right solve
+produces an exact reference null, independently of how the seed arose. -/
+theorem annihilate {V W : Type} [AddCommGroup V] [AddCommGroup W]
+    (M : V →+ W) (Y : W → V) (seed : V) (z : W) (h : M (Y z) = M seed) :
+    M (seed - Y z) = 0 := by rw [map_sub, h, sub_self]
+
+theorem referenceEquality (j k g : ℝ) (hk : k = 0) :
+    ((j+k)/g)^2 = ((j-k)/g)^2 := by simp [hk]
+
+/-- A linear reduced theory can predict the new pair amplitudes from a
+reference for all contacts exactly when the reference kernel is included
+in the new kernel. The reverse implication holds without finite dimension. -/
+theorem factorCriterion {V W U : Type} [AddCommGroup V] [AddCommGroup W]
+    [AddCommGroup U] (M : V →+ W) (N : V →+ U) :
+    (∀ a b : V, M a = M b → N a = N b) ↔ (∀ v : V, M v = 0 → N v = 0) := by
+  constructor
+  · intro h v hv
+    simpa using h v 0 (by simpa using hv)
+  · intro h a b hab
+    have z : M (a-b) = 0 := by rw [map_sub,hab,sub_self]
+    exact sub_eq_zero.mp (by simpa only [map_sub] using h (a-b) z)
+
+/-- One corrected trace can be tested for a prescribed error without
+inverting every component of the microscopic response. -/
+theorem quadratureError (X Y a b e : ℝ) (h : |X-Y| ≤ e)
+    (ha : |Y-a| ≤ b) : |X-a| ≤ e+b := by
+  rw [show X-a = X-Y+(Y-a) by ring]
+  exact (abs_add_le _ _).trans (add_le_add h ha)
 
 end Junction
