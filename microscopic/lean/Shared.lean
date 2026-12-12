@@ -291,13 +291,14 @@ theorem singleLimit (sign r G : I → ℝ) (k : I) (h : sign k ≠ 0)
   have cf : ContinuousAt (fun t => sign k * moment sign (u t)) 0 := by
     unfold moment
     apply ContinuousAt.const_mul
-    apply continuousAt_finsetSum
+    unfold ContinuousAt
+    apply tendsto_finsetSum
     intro n _
     exact ((cont n).pow 2).const_mul _
   have pos : 0 < sign k * moment sign (u 0) := by
     have H := hg k
     rw [support {k} sign (u 0) (by intro n hn; simp [u,show n ≠ k by simpa using hn])]
-    simp only [sum_singleton,u,if_pos rfl,←mul_assoc,←sq]
+    simp only [sum_singleton,u,←mul_assoc,←sq]
     exact mul_pos (sq_pos_of_ne_zero h) (sq_pos_of_ne_zero (div_pos hr H).ne')
   have c := cf.eventually (lt_mem_nhds pos)
   filter_upwards [mem_nhdsWithin_of_mem_nhds c,self_mem_nhdsWithin] with t a ht

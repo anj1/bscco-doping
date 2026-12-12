@@ -5,7 +5,7 @@ canonical state is exposed to a constant voltage for each current reading.
 The pulse duration and gate, and the controlled potential at each position,
 are inputs. This is not a model of a dc reservoir at infinity.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass,replace
 from functools import lru_cache
 from pathlib import Path
 from itertools import product
@@ -27,6 +27,7 @@ class Cut:
     reference: object=0
     cayley: tuple=()
     limit: int=2048
+    window: object=None
 
 @dataclass(frozen=True)
 class Meter:
@@ -64,7 +65,7 @@ class Meter:
                     if coef.is_zero():continue
                     for ob,amp in h.branch(a,u,k):
                         rec=apply(c,a,ob,True,h.fermi)
-                        if rec:m[index[(rec[0],ph)],j]+=coef*g*amp*rec[1]
+                        if rec and (rec[0],ph) in index:m[index[(rec[0],ph)],j]+=coef*g*amp*rec[1]
         for i in range(n):
             for j in range(i+1):
                 if not (m[i,j]-m[j,i].conjugate()).contains(0):raise ArithmeticError('Meter')
@@ -77,15 +78,29 @@ def prepare(h,cut):
     D=h.count(cut.k,cut.photons)
     if D>cut.limit:raise Unresolved(f'Projection needs {D.bit_length()} bits to count its states. Dense dimension limit is {cut.limit}.')
     cert,heat,basis=h.build(cut.k,cut.photons,cut.halo)
-    if D==1 and cert.w_out>cert.B[0,0].real:
+    if cut.window is not None:
+        from registration import condition
+        k=cut.k-cut.window.radius
+        if k<0:raise ValueError('Insufficient support for registration')
+        _,keys,t=prepare(h,replace(cut,k=k,window=None))
+        _,rho=condition(h,cut.window,t,keys,cut.limit,basis)
+        return cert,basis,rho
+    if D==1 and not cert.raw[0,0].is_zero() and cert.w_out>cert.B[0,0].real:
         cold=low_state(cert,heat,cut.beta)
         t=SimpleNamespace(density=identity(1),distance=cold['distance'])
-    else:t=cert.thermal(cut.beta,heat,cut.reference)
+    else:t=cert.thermal(cut.beta,heat,cut.reference,heat_all=h.heat)
     return cert,basis,t
 
 def count_interval(h,cut,region):
     """Independent expectation of charge or particle count before any bias."""
-    _,basis,t=prepare(h,cut)
+    if cut.window is None:
+        _,basis,t=prepare(h,cut)
+    else:
+        from registration import condition
+        k=cut.k-cut.window.radius
+        if k<0:raise ValueError('Insufficient support for registration')
+        _,keys,thermal=prepare(h,replace(cut,k=k,window=None))
+        basis,t=condition(h,cut.window,thermal,keys,cut.limit)
     A,center,r=region.project(h,basis,cut.k)
     bare=expectation(t.density*A)
     return center+plus_error(bare,r*t.distance).intersection(arb(0,r.upper()))
@@ -106,7 +121,7 @@ class PulsedJunction:
         self.drive_norm=arb(0)
         def probe(sign):
             d=tuple(Potential(f.k,sign*real(f.cosine),sign*real(f.sine),f.species) for f in drive)
-            v=Hamiltonian(h.species,h.L,h.c,h.modes[:h.explicit_modes],h.fields+d,
+            v=Hamiltonian(h.species,h.box,h.c,h.modes[:h.explicit_modes],h.fields+d,
                           h.comparison,h.radiation)
             c,_,axis=v.build(cut.k,cut.photons,cut.halo)
             if axis!=basis:raise ArithmeticError('Inconsistent basis')

@@ -19,25 +19,28 @@ def cross(a,b):
 class Cavity:
     scale: object
     shell: int
-    def retained(self,L,c):
+    def retained(self,L,c,volume=None,metric=(1,1,1)):
+        if volume is None:volume=L**3
         if not isinstance(self.shell,int) or self.shell<0:raise ValueError('Bad photon cutoff')
         k=positive(real(self.scale),'form factor length')
         modes=[]
         for q in cube(self.shell):
             if q==ZERO:continue
             u=cross(q,(0,0,1) if q[:2]!=(0,0) else (1,0,0))
-            w=2*arb.pi()*c/L*real(num(q)).sqrt()
-            t=(2*arb.pi()/(L**3*w)).sqrt()/(1+num(q)/k**2)
-            for e in (u,cross(q,u)):
-                modes.append(Mode(q,e,t,w))
+            nsq=sum((d*x)*(d*x) for x,d in zip(q,metric))
+            w=2*arb.pi()*c/L*real(nsq).sqrt()
+            t=(2*arb.pi()/(volume*w)).sqrt()/(1+nsq/k**2)
+            for second in (False,True):
+                modes.append(Mode(q,u,t,w,second))
         return modes
 
-    def uv_bound(self,L,c):
+    def uv_bound(self,L,c,volume=None):
+        if volume is None:volume=L**3
         # For each of two polarizations, |f_q|^2 <=
-        # scale^4/(c L^2 |q|^5). The max-norm j shell has <=26 j^2 points.
+        # L scale^4/(c volume |q|^5). The max-norm j shell has <=26 j^2 points.
         # Sum_{j>K} j^(-3) <= 1/(2K^2), or <= 3/2 for K=0.
         h=real(1)/(2*self.shell**2) if self.shell else real(3)/2
-        eta=52*h*real(self.scale)**4/(c*L**2)
+        eta=52*h*real(self.scale)**4*L/(c*volume)
         omega=2*arb.pi()*c/L*(self.shell+1)
         return eta.upper(),omega.lower()
 

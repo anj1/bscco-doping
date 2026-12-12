@@ -81,6 +81,9 @@ def trajectory(c,rho,t,dual=True):
         final=expectation((U*rho*adj(U))*c.raw).upper()
         speed=expectation((c.B*rho*c.B)*D).upper()
         bounds['parts']=delta*(initial.sqrt()+final.sqrt()+t*speed.sqrt())
+        second=positive(expectation(c.B*rho*c.B),'projected second moment')
+        bounds['inverse_interpolation']=(4*energy*t*delta*second.sqrt()).root(3)
+        bounds['spectral_split']=spectral_split(t,energy,delta)
     return U,bounds
 
 def plus_error(value,error):
@@ -116,7 +119,7 @@ class Certificate:
         G=adj(R)*self.dual*R
         return checked(1/positive(self.w_out,'outside energy')+gram_norm(G),'inverse defect').upper()
 
-    def thermal(self,beta,heat_out,reference=0,reserve=('0.4','0.6','0.8')):
+    def thermal(self,beta,heat_out,reference=0,reserve=('0.4','0.6','0.8','0.95','0.99'),heat_all=None):
         """heat_out(t) bounds tr_Q exp(-tW). Energy offsets are immaterial.
         Analytic spectral comparison avoids eigengap tests and eigenvalue sorting.
         """
@@ -128,6 +131,14 @@ class Certificate:
         X=(-(A-I*c)*beta).exp()
         zp=positive(expectation(X),'trial partition function')
         d=self.defect()
+        if all(self.raw[i,i].is_zero() for i in range(dim)):
+            # Exact invariant block. Complementary Gibbs weight is an
+            # orthogonal mixture, so no square-root loss is necessary.
+            excess=(beta*c).exp()*heat_out(beta)
+            upper=checked(zp+excess,'Gibbs trace').upper()
+            density=X/zp
+            return Thermal(density,zp.lower(),upper,upper,upper,
+                           upper_min(arb(2),2*excess/zp),d,expectation(density*(A-I*self.shift)))
         Y=A*(I+A*d).inv()
         # Compare first rank(P) eigenvalues, then all remaining eigenvalues.
         # This also applies when P contains holes in the ordering of W.
@@ -141,15 +152,47 @@ class Certificate:
             Zs.append(expectation((-(m-I*c)*beta).exp())+(beta*c).exp()*heat_out(beta*r))
         zs=upper_min(*Zs)
         Z=upper_min(Zi,zs)
+        linear=arb(2)
+        if heat_all is not None:
+            # Rank-independent estimates, needed for guaranteed convergence
+            # even when the retained dimension grows faster than exp(1/d).
+            W=positive(heat_all(beta/2),'free heat trace')
+            ub,linear=heat_continuity(beta,d,c,W,zp)
+            Z=upper_min(Z,ub)
         if Z<zp:raise ArithmeticError('Inconsistent trace bounds')
         # Purify the Gibbs operators by their square roots.
-        err=2*abs(1-zp.lower()/Z).sqrt()
+        err=upper_min(2*abs(1-zp.lower()/Z).sqrt(),linear)
         density=X/zp
         return Thermal(density,zp.lower(),Z,Zi.upper(),zs,upper_min(arb(2),err),
                        d,expectation(density*(A-I*self.shift)))
 
     def unitary(self,time):
         return (self.B*acb(0,-real(time))).exp()
+
+def heat_continuity(beta,delta,c,heat_half,zp):
+    """Trace upper bound and distance via heat smoothing of the inverse.
+    heat_half >= tr exp(-beta W/2). zp uses the same reference c.
+    Compare singular values for the trace and the two eigenbases for the
+    Hilbert-Schmidt difference. No rank factor or spectral gaps.
+    """
+    b=positive(real(beta),'inverse temperature')
+    d=real(delta)
+    if not d>=0:raise ValueError('negative defect')
+    p=positive(real(zp),'partition function')
+    H=positive(real(heat_half),'heat bound')*(b*real(c)).exp()
+    factor=16*arb(-2).exp()/b
+    return p+factor*d*H,4*factor*d*(2*H/p).sqrt()
+
+def spectral_split(time,energy,defect):
+    """Real-time estimate valid for every normalized retained initial state.
+    Below Lambda, compare B^{-1} (U-U_K) K^{-1}. Above it, charge only
+    the high-energy probability, for both final states and the input.
+    """
+    t=positive(real(time),'gate time')
+    e=positive(real(energy),'mean energy')
+    d=positive(real(defect),'resolvent error')
+    cap=(4/(3*t*d)).sqrt()
+    return (4+cap*cap*t*d)*(e/cap).sqrt()
 
 def cayley_bound(time,energy,defect,cut,steps):
     """Difference between the full and projected evolutions on a

@@ -44,6 +44,7 @@ class Mode:
     polarization: tuple      # transverse vector, normalized internally
     amplitude: object=None   # momentum A/c per ladder operator
     omega: object=None       # Hartree per photon
+    second: bool=False       # orthogonal partner for a rectangular cell
 
 @dataclass(frozen=True)
 class Potential:
@@ -72,11 +73,12 @@ def apply(occ,kind,orb,create,statistics):
     return change(occ,kind,out),coeff
 
 def samples(n,N):
-    if n==0:
-        yield ()
-    else:
-        for i in range(N+1):
-            for tail in samples(n-1,N-i):yield (i,)+tail
+    if min(n,N)<0:raise ValueError('negative photon limit')
+    for total in range(N+1):
+        for occupied in combinations_with_replacement(range(n),total):
+            counts=[0]*n
+            for i in occupied:counts[i]+=1
+            yield tuple(counts)
 
 class Hamiltonian:
     def __init__(self,species,L,light,modes=(),fields=(),comparison='auto',radiation=None):
@@ -86,17 +88,31 @@ class Hamiltonian:
         for s in species:
             if s.electron and s!=electrons(s.number):raise ValueError('Unexpected electron data')
             if not s.charge or s.number<1 or s.spin_states<1:raise ValueError('Bad particle count')
-        self.L=positive(real(L),'box length')
+        self.cubic=not isinstance(L,(tuple,list))
+        self.box=L
+        if self.cubic:
+            self.L=positive(real(L),'box length')
+            self.short=self.L
+            self.lengths=(self.L,)*3
+            self.metric=(1,1,1)
+        else:
+            if len(L)!=3:raise ValueError('Three orthogonal edge lengths required')
+            self.lengths=tuple(positive(real(t),'edge length') for t in L)
+            self.L=max(t.lower() for t in self.lengths).union(max(t.upper() for t in self.lengths))
+            self.short=min(t.lower() for t in self.lengths)
+            self.metric=tuple(self.L/t for t in self.lengths)
+        self.volume=prod(self.lengths)
+        self.norm2=lru_cache(None)(self.norm2)
         self.c=positive(real(light),'speed of light')
         self.M=tuple(positive(real(g.mass),'mass') for g in self.species)
         self.p=2*arb.pi()/self.L
-        self.charge_scale=1/(arb.pi()*self.L)
+        self.charge_scale=self.L**2/(arb.pi()*self.volume)
         self.amp=[]
         self.bands=[]
         self.directions=[]
         self.radiation=radiation
         self.explicit_modes=len(modes)
-        extra=radiation.retained(self.L,self.c) if radiation is not None else []
+        extra=radiation.retained(self.L,self.c,self.volume,self.metric) if radiation is not None else []
         self.modes=tuple(modes)+tuple(extra)
         self.radius=1
         for m in self.modes:
@@ -104,11 +120,17 @@ class Hamiltonian:
                 raise ValueError('Nonzero reciprocal vector required')
             if len(m.polarization)!=3 or any(type(z)!=int for z in m.polarization) or dot(m.k,m.polarization):
                 raise ValueError('Polarization must be transverse')
-            d=positive(real(num(m.polarization)).sqrt(),'polarization length')
-            self.directions.append(tuple(real(y)/d for y in m.polarization))
-            w=self.c*self.p*real(num(m.k)).sqrt() if m.omega is None else real(m.omega)
+            # A reference polarization u satisfies k.u=0 in index
+            # coordinates. Dk is the physical wavevector in units p.
+            u=tuple(real(y)/d for y,d in zip(m.polarization,self.metric))
+            if m.second:
+                v=self.scaled(m.k)
+                u=tuple(v[(i+1)%3]*u[(i+2)%3]-v[(i+2)%3]*u[(i+1)%3] for i in range(3))
+            d=positive(dot(u,u).sqrt(),'polarization length')
+            self.directions.append(tuple(y/d for y in u))
+            w=self.c*self.p*real(self.norm2(m.k)).sqrt() if m.omega is None else real(m.omega)
             self.bands.append(positive(w,'photon energy'))
-            f=(2*arb.pi()/(w*self.L**3)).sqrt() if m.amplitude is None else real(m.amplitude)
+            f=(2*arb.pi()/(w*self.volume)).sqrt() if m.amplitude is None else real(m.amplitude)
             self.amp.append(positive(f,'mode coefficient'))
             self.radius=max(self.radius,2*abs3(m.k))
         self.fields=tuple(fields)
@@ -128,7 +150,7 @@ class Hamiltonian:
         self.coulomb_strength=(sum(s.number*abs(s.charge) for s in species)**2-
                                 sum(s.number*s.charge**2 for s in species))//2
         self.spin=lru_cache(None)(self.spin)
-        self.kinetic=lru_cache(None)(self.kinetic)
+        if self.cubic:self.kinetic=lru_cache(None)(self.kinetic)
         self.compare(comparison)
 
     def compare(self,comparison):
@@ -141,7 +163,7 @@ class Hamiltonian:
         d=sum((s.number*s.charge**2/m for s,m in ions),arb(0))
         self.omitted_variance=arb(0)
         if self.radiation is not None:
-            self.omitted_variance,w=self.radiation.uv_bound(self.L,self.c)
+            self.omitted_variance,w=self.radiation.uv_bound(self.L,self.c,self.volume)
             self.omitted_frequency=w
             g+=4*self.omitted_variance/w
         # For the form, creation and annihilation are conjugate, so the
@@ -159,12 +181,16 @@ class Hamiltonian:
         external=(ne*self.c)**2*g+self.vbound+d*self.omitted_variance/2
         # Periodic Coulomb = a nonnegative, compact short-range part + a
         # remainder bounded by 11/L. Absorb e-ion attractions via nuclear Hardy.
-        off=11*self.coulomb_strength/self.L
+        # Split at the inscribed ball. Bound the remainder by its
+        # absolutely summable Fourier majorant including the zero mode.
+        z=arb.pi()*self.short/self.L
+        rem=312*self.charge_scale/z**2+arb.pi()*self.short**2/(10*self.volume)
+        off=rem*self.coulomb_strength
         if ne:
             for s,M in ions:
                 e=t/(32*M*ne*s.charge)
-                off+=ne*s.number*s.charge*(144*e/self.L**2+1/(4*e))
-        hardy=[self.kinetic(a,1) if s.electron else self.theta*self.p**2/(4*self.M[a])
+                off+=ne*s.number*s.charge*(144*e/self.short**2+1/(4*e))
+        hardy=[self.kinetic(a,1) if s.electron else self.theta*self.p**2/((4 if ne else 2)*self.M[a])
                for a,s in enumerate(self.species)]
         self.comparison='hardy'
         self.wparticle=hardy
@@ -198,15 +224,23 @@ class Hamiltonian:
         self.wlight=[e/2 for e in self.bands]
         for w in self.wparticle+self.wlight:positive(w,'free comparison weight')
 
+    def scaled(self,q):
+        if self.cubic:return q
+        return tuple(t*d for t,d in zip(q,self.metric,strict=True))
+
+    def norm2(self,q):
+        v=self.scaled(q)
+        return dot(v,v)
+
     def kinetic(self,a,nsq):
         if self.species[a].electron:
             return (self.c**4+(self.c*self.p)**2*nsq).sqrt()-self.c**2
         return self.p**2*nsq/(2*self.M[a])
 
     def spin(self,k,s):
-        x,y,z=k
+        x,y,z=self.scaled(k)
         c=self.c
-        e=(c**4+(c*self.p)**2*num(k)).sqrt()-c**2
+        e=(c**4+(c*self.p)**2*self.norm2(k)).sqrt()-c**2
         a=((e+2*c*c)/(2*(e+c*c))).sqrt()
         b=a*c*self.p/(e+2*c*c)
         if not s:return (acb(a),acb(0),acb(b*z),acb(b*x,b*y))
@@ -245,7 +279,7 @@ class Hamiltonian:
         k,r=orb
         e=self.species[a]
         Z=e.charge
-        yield orb,n,acb(self.kinetic(a,num(k)))
+        yield orb,n,acb(self.kinetic(a,self.norm2(k)))
         for q,A in self.external[a]:
             for out,w in self.branch(a,orb,add(k,q)):yield out,n,w*A
         for m,q,pol,f in self.photons(n):
@@ -256,7 +290,7 @@ class Hamiltonian:
             else:
                 # Symmetric minimal coupling. The quadratic includes all
                 # creation and annihilation orderings, including vacuum terms.
-                yield (l,r),m,-Z*self.p*f*dot(add(l,k),pol)/(2*self.M[a])
+                yield (l,r),m,-Z*self.p*f*dot(self.scaled(add(l,k)),pol)/(2*self.M[a])
                 for j,t,d,u in self.photons(m):
                     yield (add(l,t),r),j,Z*Z*f*u*dot(pol,d)/(2*self.M[a])
 
@@ -279,7 +313,7 @@ class Hamiltonian:
                     u=add(x[0],q)
                     v=add(y[0],scale(-1,q))
                     if max(abs3(u),abs3(v))>K+R:continue
-                    coeff=fac/num(q)
+                    coeff=fac/self.norm2(q)
                     for vb,dv in self.branch(b,y,v):
                         g=apply(Y,b,vb,True,self.fermi)
                         if not g:continue
@@ -307,12 +341,16 @@ class Hamiltonian:
 
     def weight(self,state):
         occ,n=state
-        return 1+dot(self.wlight,n)+sum(g*sum(abs3(k) for k,_ in row)
-                                      for row,g in zip(occ,self.wparticle))
+        # Quadratic nuclear growth makes the form norm comparable
+        # in both directions. The linear heat majorant remains valid.
+        return 1+dot(self.wlight,n)+sum(
+            g*sum(abs3(k)**(1 if s.electron else 2) for k,_ in row)
+            for row,g,s in zip(occ,self.wparticle,self.species,strict=True))
 
     def outside(self,K,N):
-        per=min(w.lower() for w in self.wparticle)
-        cuts=[(K+1)*per]+[(N+1)*w.lower() for w in self.wlight]
+        cuts=[(K+1)**(1 if s.electron else 2)*w.lower()
+              for s,w in zip(self.species,self.wparticle,strict=True)]
+        cuts+=[(N+1)*w.lower() for w in self.wlight]
         if self.radiation is not None:cuts.append(self.omitted_frequency.lower()/2)
         return 1+min(cuts)
 
@@ -326,7 +364,7 @@ class Hamiltonian:
         dp=sum((s.number*s.charge/m for s,m in ions),arb(0))
         # On the input subspace, ||A_low|| <= (sqrt N + sqrt(N+1)) ||f||_2.
         norm=(real(N).sqrt()+real(N+1).sqrt())*sum((a*a for a in self.amp),arb(0)).sqrt()
-        single=(n*self.c+dp*arb(3).sqrt()*K*self.p+d*norm)*eta.sqrt()
+        single=(n*self.c+dp*arb(3).sqrt()*K*2*arb.pi()/self.short+d*norm)*eta.sqrt()
         pair=d*eta/arb(2).sqrt()
         raw=single**2+pair**2
         weighted=single**2/(1+self.omitted_frequency/2)+pair**2/(1+self.omitted_frequency)
@@ -355,6 +393,7 @@ class Hamiltonian:
 
     def heat(self,t):
         """Upper bound on tr exp(-tW), enlarged to distinguishable particles."""
+        t=positive(real(t),'heat time')
         z=(-t).exp()
         for g,w in zip(self.species,self.wparticle):
             y=(-t*w).exp()
@@ -375,6 +414,7 @@ class Hamiltonian:
             z=1/(1-y)
             single=1+24*y*(1+y)*z**3+2*y*z
             tail=y**r*(24*(r*r*z+2*r*y*z**2+y*(1+y)*z**3)+2*z)
+            if not g.electron:tail*=y**(r*(r-1))
             share+=g.number*tail/single
         if self.wlight:
             r=N//len(self.wlight)+1
@@ -419,6 +459,7 @@ class Hamiltonian:
         d+=dp
         w=self.outside(K,N)
         cert=Certificate(A+I*self.shift,self.shift,adj(B)*C+I*d,adj(B)*B+I*b,w)
-        def heat_out(t):return min(((-t*w/2).exp()*self.heat(t/2)).upper(),
-                                   self.heat_omitted(K,N,t))
+        def heat_out(t):
+            t=positive(real(t),'heat time')
+            return min(((-t*w/2).exp()*self.heat(t/2)).upper(),self.heat_omitted(K,N,t))
         return cert,heat_out,basis

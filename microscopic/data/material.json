@@ -1,0 +1,83 @@
+{
+  "idealized": {
+    "structures": 4,
+    "atoms": {
+      "Bi": 8,
+      "Ca": 4,
+      "Cu": 8,
+      "O": 32,
+      "Sr": 8
+    },
+    "neutral_electrons": 1536,
+    "one_apical_distance_per_cell": true,
+    "has_registered_wave": false,
+    "flat_moment_if_translation_covariant": 0,
+    "closed_terminal_max_microseconds": {
+      "100pA": "2403264951/976562500",
+      "350pA": "2403264951/3417968750"
+    }
+  },
+  "diffraction": {
+    "source": "https://cryst.ehu.es/bincstrdb/create/?incid=332EXVa1u",
+    "sha256": "370e149b39be74aa0a6df485cd8e6f4f0f0a98d1b3940b03efbab4498a243d3d",
+    "temperature_K": 293,
+    "repeat_nm": "5421/10000",
+    "q_y": "53/250",
+    "second_q_y": "207/500",
+    "deviation": "1/100",
+    "phase_slip_in_cycles_over_40nm": "[0.737871241468363770522043903338867367644346061612 +/- 2.81e-49]",
+    "period_nm": "[2.55707547169811320754716981132075471698113207547 +/- 1.76e-48]",
+    "repeats": 250,
+    "multiplicities": {
+      "Ca": 750,
+      "Sr": 1980,
+      "Bi": 2050,
+      "Cu": 2000,
+      "O": 8000
+    },
+    "neutral_electrons": 382390,
+    "labelled_assignments_with_totals": "17666893454153192792153999793496341819889124334084641851492343662251083199418172973439699974942663737197557586481729066605091782768518493307042394126979478777921922019126730107709281658415026187200444703287997271473292583141738019709571192828485078545626774776865899890835019738811011521853178191030587125251738148711523762538619208017521435850821444140450825428988151710728955887728861260720940702478906455269953523331699389349192801014349016766777404606562661171332923803048325587802448782060573393156208527016005199500750297558324876033176272469879041802760438447720224393873676375994967040000",
+    "digits": 596,
+    "ambiguity": {
+      "label": "bare nuclear charge harmonic in Ca-site labels, not hole concentration",
+      "paired_slots": 500,
+      "weights_above_one_third": 390,
+      "mean": "0",
+      "magnitude_of_third_moment": "[9015.318802274033813164636521055154544119744767 +/- 9.84e-43]",
+      "excess_probability_lower_exact": "189834723/4116849800",
+      "excess_probability_lower": "[0.0461116465798679368870829341405654391374686538236 +/- 1.25e-50]",
+      "positive_parity_mean_sign": "negative",
+      "negative_parity_mean_sign": "positive",
+      "note": "The excess is P(S>0) minus P(S<0), in absolute value. No conditioning on nonzero S."
+    }
+  },
+  "closed_terminal_max_microseconds_for_rational_repeat": {
+    "100pA": "30632816153763/50000000000",
+    "350pA": "30632816153763/175000000000"
+  },
+  "target": {
+    "temperature_K": "2.1",
+    "p_target": [
+      "0.12",
+      "0.14",
+      "0.16",
+      "0.17",
+      "0.19",
+      "0.21"
+    ],
+    "p_observed": null,
+    "registered_junction": null,
+    "signs": {
+      "0.12": "unresolved",
+      "0.21": "unresolved"
+    },
+    "P_boxes": null,
+    "local_hole_boxes": null,
+    "absent": [
+      "joint dopant and nuclear preparation for the two crystals",
+      "microscopic tip pose, sample and leads at each setting",
+      "matched voltage, timing, field and readout boundary",
+      "planar hole counting observable and reference"
+    ]
+  }
+}

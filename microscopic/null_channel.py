@@ -102,7 +102,7 @@ def packed(job):
     out={}
     for k,v in site(job).items():
         if isinstance(v,arb):
-            text=v.str(62,more=True)
+            text=checked(v,k).str(62,more=True)
             if not arb(text).contains(v):raise ArithmeticError('Serialization')
             out[k]=text
         else:out[k]=v
@@ -117,7 +117,7 @@ def run(shells=(12,14)):
         params=[(K,j) for j in range(6)]
         with ProcessPoolExecutor(6,mp_context=mp.get_context('fork')) as pool:records=list(pool.map(packed,params))
         unique=[{k:arb(v) if isinstance(v,str) else v for k,v in d.items()} for d in records]
-        row=dict(sites=[{k:str(v)for k,v in d.items()} for d in unique])
+        row=dict(sites=records)
         grid=unique+unique[-2:0:-1]
         for field in ('P165','P190','aux165','aux190'):
             d=decision([site[field]for site in grid],minimum='0.05')

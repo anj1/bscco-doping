@@ -35,8 +35,19 @@ def nonzero(x,context):
     if checked(x,context).contains(0):raise Unresolved(context+' can vanish')
     return x
 
+def normalize(slope,G):
+    # For a wide positive interval the naive ball for G*G may contain
+    # zero even when G is bounded away from it. The four endpoint
+    # ratios enclose the exact range, including signed slopes.
+    g=positive(real(G),'normal conductance')
+    y=checked(real(slope),'slope')
+    return checked(hull(a/(b*b) for a in (y.lower(),y.upper())
+                        for b in (g.lower(),g.upper())),'normalized slope')
+
 def normsq(x):
-    return abs(x)**2
+    # Arb's generic real power can be indeterminate for a ball that
+    # straddles zero. Two-factor multiplication is valid across zero.
+    return checked(x*x,'squared magnitude').nonnegative_part()
 
 @dataclass(frozen=True)
 class Peak:
@@ -71,6 +82,13 @@ class Sweep:
         self.q=[(a-b)/(2*v) for v,a,b in zip(self.v,self.u,self.d)]
         self.avg=sum(y*w for y,w in zip(self.q,self.w))/self.sw
         self.s=[w*(y-self.avg) for y,w in zip(self.q,self.w)]
+        # For wide input balls retain the centering correlations. The
+        # coefficient of each q_j in N and J can be evaluated directly.
+        self.affine=any(t.rad()>arb('1e-9') for t in self.q)
+        if self.affine:
+            self.radii=[x.rad()*w for x,w in zip(self.q,self.w)]
+            m=sum(w*x.mid() for w,x in zip(self.w,self.q))/self.sw
+            self.s=[w*(y.mid()-m) for y,w in zip(self.q,self.w)]
         self.intercept=sum(self.u)+sum(self.d)
         if self.zero is not None:self.intercept+=self.zero
         self.intercept/=2*len(V)+(self.zero is not None)
@@ -92,31 +110,60 @@ class Sweep:
         hbar=m0/self.sw
         den=m1-m0*hbar
         # Derivative of N^2 / D is 2 N J / D^2.
-        J=n0*(m2-hbar*m1)-n1*den
+        cubic=m2-hbar*m1
+        J=n0*cubic-n1*den
+        if self.affine:
+            second=m1/self.sw
+            nr=jr=arb(0)
+            for r,t in zip(self.radii,h):
+                nr+=r*abs(t-hbar)
+                jr+=r*abs((t-hbar)*cubic-(t*t-second)*den)
+            n0+=arb(0,nr.upper())
+            J+=arb(0,jr.upper())
         return den,n0,J,hbar
 
     def score(self,z):
         den,N,_,_=self.moments(z)
         return normsq(N)/positive(den,'sample variance of template')
 
+    def normalized(self,z):
+        D,N,_,mu=self.moments(z)
+        r=positive(D,'normalized template variance').sqrt()
+        return [w*(a/(w+a*z)-mu)/r for w,a in zip(self.w,self.f)]
+
+    def dominated(self,z,reference):
+        # Use the SAME measured samples for both candidate widths.
+        # Writing R=N/sqrt(D), a strict score improvement follows from
+        # (R_ref-R_z)(R_ref+R_z)>0. Form the two linear functionals of
+        # the raw q_j before evaluating their interval hulls.
+        candidate=self.normalized(z)
+        u=v=arb(0)
+        for a,b,y in zip(reference,candidate,self.q):
+            u+=(a-b)*y
+            v+=(a+b)*y
+        return u*v>0
+
     def search_start(self):
         # A feasible score. This is only a speed aid, never an assumed bound
         # on the width or a restriction on the searched set.
         picks=[real(j)/4 for j in [1,2,3]]+[real(1)/2**j for j in range(3,20)]
-        return max([self.score(z).lower() for z in picks])
+        scores=[self.score(z).lower() for z in picks]
+        z=picks[max(range(len(picks)),key=lambda i:scores[i])]
+        return max(scores),self.normalized(z)
 
     def certify(self,depth=23,max_nodes=40000):
         """Enclose ALL minimizers, including possible ties. Never discard a
         branch by the convergence of an optimizer. An unexcluded 0 or infinity
         width raises Unresolved.
         """
-        best=max(arb(0),self.search_start())
+        score,witness=self.search_start()
+        best=max(arb(0),score)
         roots=[]
         stack=[(0,0)]
         visited=0
         # Both missing endpoints are separately excluded by strict score tests.
         for z in (arb(0),arb(1)):
-            if not self.score(z)<best:
+            if not self.score(z)<best and not self.dominated(z,witness):
                 # Obtain a stronger witness if the initial grid missed it.
                 lo,hi=arb(0),arb(1)
                 for _ in range(50):
@@ -125,7 +172,8 @@ class Sweep:
                     best=max(best,(normsq(N)/positive(D,'point variance')).lower())
                     if N*J>0:lo=mid
                     else:hi=mid
-                if not self.score(z)<best:raise Unresolved('A limiting width cannot be excluded')
+                if not self.score(z)<best and not self.dominated(z,self.normalized(mid)):
+                    raise Unresolved('A limiting width cannot be excluded')
         if not best>0:raise Unresolved('No positive improvement over the linear background')
         while stack:
             a,k=stack.pop()
@@ -138,6 +186,7 @@ class Sweep:
             if J.is_finite() and not J.contains(0):continue
             if D>0 and (normsq(N)/D)<best:continue
             if k>=depth:
+                if self.affine and D>0 and self.dominated(z,witness):continue
                 if not D>0 or not z>0 or not z<1:
                     raise Unresolved('Unbounded or ill-conditioned width')
                 alpha=N/D
@@ -157,6 +206,23 @@ class Sweep:
             model=v*(c/(v*v+width*width)+b)
             loss+=normsq(y-model-self.intercept)+normsq(w+model-self.intercept)
         if self.zero is not None:loss+=normsq(self.zero-self.intercept)
+        # One fixed, feasible curve bounds the optimum loss from above.
+        # It avoids treating estimates of g0, width and b as independent.
+        W=width.mid()
+        z=W*W/(W*W+self.m)
+        den,N,_,mu=self.moments(z)
+        if den>0:
+            alpha=(N/den).mid()
+            f=(alpha*self.m/(1-z)**2).mid()
+            r=(self.avg-alpha*mu-alpha/(1-z)).mid()
+            off=self.intercept.mid()
+            feasible=arb(0)
+            for v,y,w in zip(self.v,self.u,self.d):
+                model=v*(f/(v*v+W*W)+r)
+                feasible+=normsq(y-model-off)+normsq(w+model-off)
+            if self.zero is not None:feasible+=normsq(self.zero-off)
+            loss=loss.intersection(arb(0).union(feasible.upper()))
+        for val in (g,im,width,c,b,loss):checked(val,'peak fit')
         return Peak(g,im,width,c,self.intercept,loss,visited,len(roots),b)
 
 def parabola(data):
@@ -198,7 +264,10 @@ def decision(P,x=None,minimum=0):
     den=positive(sum(y),'mean signal')
     S=sum(v*w for v,w in zip(x,y))
     A=2*S/den
+    if all(t>=0 for t in y):
+        A=A.intersection(tight_ratio(y,x))
     a=real(minimum)
+    if not a>=0:raise ValueError('Threshold must be nonnegative')
     # Calculate A-a on a common denominator for better dependency handling.
     plus=sum((2*v-a)*w for v,w in zip(x,y))
     minus=sum((-2*v-a)*w for v,w in zip(x,y))
@@ -208,3 +277,24 @@ def decision(P,x=None,minimum=0):
 def signed_pair(a,b):
     if 'unresolved' in (a.verdict,b.verdict):return 'unresolved'
     return 'same' if a.verdict==b.verdict else 'reversed'
+
+
+def tight_ratio(y,x):
+    """Sharp box range for 2 sum x_i y_i / sum y_i with nonnegative weights.
+    At a minimum take upper weights below the weighted mean and lower
+    weights above. For the maximum flip signs. Sort certified endpoints.
+    """
+    if not all(v>=0 for v in y) or not sum(y)>0:
+        raise ValueError('Require nonnegative box with positive total')
+    def lower(s):
+        terms=sorted((((s*a).lower(),w.lower(),w.upper())
+                       for a,w in zip(x,y,strict=True)),key=lambda t:t[0])
+        d=sum(lo for a,lo,hi in terms)
+        n=sum(a*lo for a,lo,hi in terms)
+        b=(2*n/positive(d,'lower sum')).lower()
+        for a,lo,hi in terms:
+            d+=hi-lo
+            n+=a*(hi-lo)
+            b=min(b,(2*n/positive(d,'weighted sum')).lower())
+        return b
+    return lower(1).union(-lower(-1))
