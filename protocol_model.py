@@ -9,7 +9,7 @@ from absolute_fit import compose,mix
 from setpoint import line
 from defect_test import table,profile
 
-def evaluate(config):
+def evaluate(config,*,profile_table=None,fillings=None):
     n,L,h,key,kind=config
     step=.00025
     r=read('absolute_choice.csv')[-1]
@@ -23,7 +23,7 @@ def evaluate(config):
     es=envelope(axis,r['os'],r['ds'])
     et=envelope(axis,r['ot'],r['dt'])
     kinetic=key.startswith('kinetic_') or key.startswith('bare_')
-    sites=table('kinetic_sites' if kinetic else 'orbital_sites')
+    sites=table('kinetic_sites' if kinetic else 'orbital_sites') if profile_table is None else profile_table
     site_case=key.split('_',1)[-1] if kinetic else key
     column='raw_p' if key.startswith('bare_') else 'p_local'
     cal=read('empirical160.csv')
@@ -35,7 +35,9 @@ def evaluate(config):
     maps=[]
     summary=[]
     def frac(y):return 2*x@y/y.sum()
-    for p in (P if kind in ['full','replay','fixed','matched'] else [.12,.17,.21]):
+    if fillings is None:
+        fillings=P if kind in ['full','replay','fixed','matched'] else [.12,.17,.21]
+    for p in fillings:
         local=sites[(sites['p']==p)&(sites['case']==site_case)][column].copy()
         if kind=='fixed':local.fill(p)
         if kind=='matched':dj=cal[cal['p']==p]['dj'][0]

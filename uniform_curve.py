@@ -17,7 +17,7 @@ def one(params):
     assert N>0
     return dict(n=n,p=p,Jamp=j,normal=N,F=(j/N)**2,R=1000/G[0,-1])
 
-def run():
+def run(extension=False):
     global J,c,g,step,T,es,et,rs,rt,u,z,K
     fit=read('absolute_choice.csv')[-1]
     J=read('spectral_fit.csv')[0]['J']
@@ -29,8 +29,12 @@ def run():
     es=envelope(axis,fit['os'],fit['ds'])
     et=envelope(axis,fit['ot'],fit['dt'])
     K=pair_basis(tip,c)
-    inputs=[(n,p/1000) for n in [200,320] for p in range(95,236)]
+    grid=range(95,236) if not extension else [*range(60,95),*range(236,281)]
+    inputs=[(n,p/1000) for n in [200,320] for p in grid]
     with ProcessPoolExecutor(4,mp_context=mp.get_context('fork')) as pool: rows=list(pool.map(one,inputs,chunksize=3))
+    if extension:
+        save('homogeneous_extensions.csv',rows)
+        return
     save('homogeneous.csv',rows)
     cal=table('orbital_sites')
     x=-np.cos(np.arange(10)*np.pi/5)
@@ -53,4 +57,6 @@ def run():
                 out.append(row)
                 if mode=='orbital':print(n,p,row['peak'],round(exact,6),np.round(diff,6))
     save('local_doping.csv',out)
-if __name__=='__main__':run()
+if __name__=='__main__':
+    import sys
+    run('extend' in sys.argv)

@@ -1,0 +1,59 @@
+
+#======================================================================
+# CRYSTAL DATA
+#----------------------------------------------------------------------
+data_VESTA_phase_1
+
+_chemical_name_common                  'Apical4_Bicouche_2UC'
+_cell_length_a                         7.649996
+_cell_length_b                         7.649996
+_cell_length_c                         17.158995
+_cell_angle_alpha                      90.000000
+_cell_angle_beta                       90.000000
+_cell_angle_gamma                      90.000000
+_cell_volume                           1004.186164
+_space_group_name_H-M_alt              'P 4/m m m'
+_space_group_IT_number                 123
+
+loop_
+_space_group_symop_operation_xyz
+   'x, y, z'
+   '-x, -y, -z'
+   '-x, -y, z'
+   'x, y, -z'
+   '-y, x, z'
+   'y, -x, -z'
+   'y, -x, z'
+   '-y, x, -z'
+   '-x, y, -z'
+   'x, -y, z'
+   'x, -y, -z'
+   '-x, y, z'
+   'y, x, -z'
+   '-y, -x, z'
+   '-y, -x, -z'
+   'y, x, z'
+
+loop_
+   _atom_site_label
+   _atom_site_occupancy
+   _atom_site_fract_x
+   _atom_site_fract_y
+   _atom_site_fract_z
+   _atom_site_adp_type
+   _atom_site_U_iso_or_equiv
+   _atom_site_type_symbol
+   Cu1        1.0     0.250000     0.250000     0.598049    Uiso  ? Cu
+   O1         1.0     0.250000     0.250000     0.745200    Uiso  ? O
+   O3         1.0     0.250000     0.000000     0.594014    Uiso  ? O
+   O3         1.0     0.250000     0.500000     0.594014    Uiso  ? O
+   O7         1.0     0.000000     0.000000     0.857679    Uiso  ? O
+   O7         1.0     0.000000     0.500000     0.857679    Uiso  ? O
+   O7         1.0     0.500000     0.500000     0.857679    Uiso  ? O
+   Bi1        1.0     0.250000     0.250000     0.863911    Uiso  ? Bi
+   Ca1        1.0     0.000000     0.000000     0.500000    Uiso  ? Ca
+   Ca1        1.0     0.000000     0.500000     0.500000    Uiso  ? Ca
+   Ca1        1.0     0.500000     0.500000     0.500000    Uiso  ? Ca
+   Sr1        1.0     0.000000     0.000000     0.700221    Uiso  ? Sr
+   Sr1        1.0     0.000000     0.500000     0.700221    Uiso  ? Sr
+   Sr1        1.0     0.500000     0.500000     0.700221    Uiso  ? Sr

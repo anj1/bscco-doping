@@ -156,10 +156,10 @@ For a check on the filling convention we replace the target by the mean zero-ene
 
 We compare the quadratic correction of section 8 to a second functional. This calculation shares the same local orbital equation of state. It evaluates motion in the spatially varying band directly, including the mixed response to hopping and density. Write $m_i=1-p_i$, $n_i=4+m_i$, and use the Legendre transform of the electronic grand potential at fixed site occupations. Let $F_b$ denote that transform for a periodic unpaired band, and $f_b$ the homogeneous free energy per site. Take
 
-$$ {\cal F}=\sum_i f_{\rm orb}(n_i,d_i)
+$$ \mathcal{F}=\sum_i f_{\mathrm{orb}}(n_i,d_i)
        +\lambda\left[F_b(\{m_i,d_i\})-\sum_i f_b(m_i,d_i)\right]. $$
 
-Here the derivative of $f_{\rm orb}$ with respect to density is the inverse function of $N_i$. The subtraction preserves the homogeneous equation of state. At uniform distance and density the Hessian of the bracket is the difference of inverse susceptibilities in section 8. The primary nonlinear check uses $\lambda=1$. The energy functional is an ansatz. We do not infer the interacting kinetic energy from a bare band alone.
+Here the derivative of $f_{\mathrm{orb}}$ with respect to density is the inverse function of $N_i$. The subtraction preserves the homogeneous equation of state. At uniform distance and density the Hessian of the bracket is the difference of inverse susceptibilities in section 8. The primary nonlinear check uses $\lambda=1$. The energy functional is an ansatz. We do not infer the interacting kinetic energy from a bare band alone.
 
 **Stationarity.** Write $u_i=N_i^{-1}(n_i)$ and $u_{b,i}$ for the homogeneous bare chemical potential at $m_i,d_i$. Diagonalize the unpaired cell with site potentials $u_{b,i}+(\mu-u_i)/\lambda$ subtracted. Adjust $u_i$ and $\mu$ until its densities equal $m_i$ and the mean constraint holds. We use adjacent hopping rows, symmetrize each bond as in section 3 and evaluate the density Jacobian by divided differences of the Fermi function. A scalar on-site shift cancels between the two bare terms to below $10^{-11}$ in $D$. All residuals are below $1.1\times10^{-11}$ and calculated minimum curvatures exceed 1.25 eV. The 160 and 320 meshes differ by less than 0.00003 holes in $D$.
 
@@ -189,7 +189,7 @@ We solve separately for each uniform doping from 0.095 to 0.235 in steps of 0.00
 
 **Anomalous contraction.** For each signed sample pole of energy $\epsilon$, let $a_m,b_m$ be the particle and hole components, multiplied in site space by $\sqrt Z$, then projected through $f^m$ at the contact. The signed weight at positive energy $E_s=\mathrm{abs}(\epsilon)$ is
 
-$$ w_s=\mathrm{sgn}(\epsilon)\,\mathrm{Re}(a_0 b_1^*+a_1 b_0^*)/2 . $$
+$$ w_s=\mathrm{sgn}(\epsilon)\,\mathrm{Re}(a_0\overline{b_1}+a_1\overline{b_0})/2 . $$
 
 At a uniform tip the corresponding sum over the two poles is proportional to $\Delta_t f^2/E_t$. We absorb the uniform tip residue and other common factors in the choice of units. With retained fractions $s_s,s_t$ the virtual pair amplitude at a sample site is
 
@@ -209,7 +209,7 @@ We interchange the occupied and empty sides for negative bias. Differentiation i
 
 For a pole at energy magnitude $E$ let $l(E)=1/[1+(E/c)^6]$. Of its normal weight, $l$ has width $\gamma$ and $(1-r)(1-l)$ has width 70 meV. The remaining $r(1-l)$ is moved into a continuum on the same half-axis. We retain $s(E)=1-r(1-l)$ in the anomalous channel. The normalized continuum at $y\ge0$ is proportional to
 
-$$ [1-\exp(-y/o)]^2\exp(-y/d). $$
+$$ (1-\exp(-y/o))^2\exp(-y/d). $$
 
 The onset $o$, decay $d$ and transfer fraction $r$ can differ between tip and sample. The occupied spectrum also includes the sideband in section 5, with no spatial energy shift on the uniform tip. For the normal spectrum we use half-axis Lorentzians centered at $E$, reflected at zero. A fraction $z$ uses the difference of the positive and reflected Lorentzians divided by $(2/\pi)\arctan(E/\gamma)$, which vanishes at zero bias. The remaining fraction uses the sum. Both have unit area on the half-axis. The zero-pole limit is implemented explicitly. These are phenomenological line shapes.
 
@@ -225,7 +225,7 @@ Ref. 1 uses 350 pA at +350 mV for the second gain range. A purely multiplicative
 
 **Training.** We withhold absolute biases of 100–150 mV and 260 mV and above from the residual used for selection. This is an exploratory diagnostic on an inspected figure. For each subset let $e$ be the Euclidean norm of residuals divided by the norm of the data. The main loss is
 
-$$ e_{\rm train}^2 + 25(A_{17}-0.119)^2 + (\overline{R}_{17}/18.1328-1)^2 . $$
+$$ e_{\mathrm{train}}^2 + 25(A_{17}-0.119)^2 + (\overline{R}_{17}/18.1328-1)^2 . $$
 
 The weights are modeling choices. We require positive mean spectral predictions on the sampled voltages and positive site conductance at +350 mV. The grid comprises tip concentrations 0.13, 0.17, 0.21 and 0.25, cutoffs 55 and 80 meV and widths 2, 4 and 8 meV. In each block we search $0.05\le r\le1$, $15\le o\le150$ meV, $80\le d\le800$ meV, $0.01\le u\le0.99$ and $0\le z\le1$ by differential evolution and coordinate refinement. We choose by loss at 0.17 on the baseline self-consistent density, then freeze the parameters and apply the independent orbital density. The baseline endpoints are +0.148 and +0.183.
 
@@ -261,7 +261,7 @@ $$ D(e)=A_o B+t^2+(B-A_o)e-e^2 . $$
 
 We hold the filter Hamiltonian fixed while shifting the chemical potential by $\delta=\mu(p)-\mu(0.17)$ from section 8. Its magnitude is below 0.111 eV at each target. Then $d=D(\delta)/D(0)$ lies in [0.967, 1.033]. Moreover $B-A_o-\delta<0$, so every $d$ at the same doping lies on the same side of 1. A direct path has $d=1$. If the reference amplitude ratio is constant, its multiplier $r_i$ for any two such paths lies in $[0.967,1/0.967]$. With $g=G_{0,i}>0$ and $h=q_0 G_{1,i}>0$, the change factor is
 
-$$ P'_i/P_i=[r_i(g+h)/(g+r_i^2 h)]^2 . $$
+$$ P'_i/P_i=\frac{r_i^2(g+h)^2}{(g+r_i^2 h)^2} . $$
 
 Its inverse square root is a convex combination of $r_i$ and its reciprocal. Filter.lean verifies this argument. Rational evaluation of the worst independent site changes gives $A>0.05730$ and $A>0.10231$ on the two stored endpoint maps. This bound excludes changes in path coupling with doping, cancellations between resonant paths and frequency dependence.
 
@@ -314,3 +314,38 @@ At 200, 250, 300 and 350 mV the 44–57 meV group gives ratios 0.884, 0.843, 0.7
 
 <!-- PAGE -->
 
+## 20. What the published figures constrain
+
+![](results/evidence.png){width=6.0in}
+
+**Fig. S6. Calibration data and the limitations of a charge proxy.** (A) Vertical displacements in PDF points of normal-tip spectral markers at the two structural extrema (1). Upward means greater conductance. (B) Changes of Cu and oxygen occupations integrated from the electronic structure archive (5). (C) Harmonic of the occupied-to-empty ratio for three energy windows. The filtered experimental line cut and the orbital spectra include different tunneling matrix elements and backgrounds. (D) Harmonics on the common image mask before and after trimming. The resistance and slope were separately digitized and multiplied pixel by pixel.
+
+At 0.17 the primary two-electrode sample spectrum, viewed through a featureless normal tip, gives a broad-window asymmetry harmonic of +0.0749 and a mean ratio of 1.136. The corresponding line-cut estimates are +0.065 and 1.334. Holding the incoherent-band energy fixed changes the predicted harmonic to +0.0045 with precisely the same imposed charge. A phase-dependent high-energy spectrum can masquerade as a density signal in a restricted window.
+
+In the +350 mV geometry only the empty sample and occupied tip enter the normal denominator. A change in the spatial dependence of the occupied sample sideband therefore leaves the main calculation unchanged. At −350 mV the sideband matters. Keeping its scale uniform gives $A=-0.783$ and $-0.697$ at the endpoints. In the main sideband model the corresponding values are −0.265 and −0.231. Normalizing by the geometric mean of both conductances instead gives −0.064 and −0.023. The numerator is identical in these comparisons. They make a bias-dependent prediction that is especially sensitive to the high-energy spectral model.
+
+The cropped image has fewer than eight complete periods. The tile resampling in section 1 is an image diagnostic. We do not count these tiles or the separate bias maps as new experiments. We have no independent estimate of the error incurred by comparing a representative trace in Fig. S6 of ref. 1 to the spatial mean in the calculation.
+
+<!-- PAGE -->
+
+## 21. Virtual microscope
+
+**Pilot and allocation.** We simulated a development pilot at 0.12, 0.17 and 0.21 in two blocks with one crystal of each type per block. Each crystal contributes two fields. The pilot uses a separate seed and contributes no observation to the main series. The main simulation uses 24 complete blocks of all six concentrations. Within each block the order is randomized and the simulated tip is shared. True doping jitter and assignment error have standard deviations 0.001 and 0.0015. Assignment error represents the uncertainty of a label. We did not simulate photoemission spectra.
+
+**Maps.** We sample a 39 nm square with 160 × 160 pixels and 15 structural periods. A cosine interpolant transfers the ten-site charge, conductance and normalized signal to the phase of every pixel. Doping interpolation is piecewise linear with short extrapolations for jitter at the series boundaries. Topography contains the fundamental, second harmonic, a phase warp and white noise. We trim one period from every edge and simulate 2.5% random losses. The largest simulated loss in any phase bin is 4.33%. The transmission includes log-normal noise of log SD 0.08. The block and crystal perturbations of $A$ have SD 0.009 and 0.035. Noise in the addition-weight channel has SD 0.004 holes per Cu. These are chosen stress levels.
+
+**Current extraction.** In units of 30 µV, a sweep contains 241 samples between −10 and +10. We fit $CV/(V^2+V_c^2)+bV+d$ on nine widths from 26 to 34 µV. We project the signal plus white noise onto an orthonormal basis of all templates and both backgrounds. The omitted orthogonal residual has identical squared norm for every candidate. We retain the signed coefficient of the best template. The estimate of $P$ is the slope $C/V_c^2$ times squared resistance. We repeat the fit with $C/(2V_c)$ and with reverse sweeps at 25% higher resistance. Overlap transfer uses noisy parabolic curvatures and an intercept correction. We run the same phase extraction on all models, without using the pair trace to find the carrier.
+
+For the principal series the maximum absolute difference in $A$ from peak extraction is under 0.00070. The reverse and filter-width checks change it by less than 0.002. The displaced carrier gives absolute values below 0.032. We tabulate 16 phase bins per map and resample 25 contiguous tiles with 499 draws per field. Each nominal tile spans 2.6 periods. Spatial errors only describe within-field extraction. The simulator assumes a registered surface and cannot test hardware stability, damage, missing-phase mechanisms or sample preparation.
+
+<!-- PAGE -->
+
+## 22. Power, uncertainty and reproducibility
+
+**Replication.** Removing group and block means from the six pilot values gives a residual SD of 0.03449 on two degrees of freedom. We therefore propagate considerable variance uncertainty. For each trial take the crystal SD as $s\sqrt{2/X}$, with $s$ the pilot residual SD and $X$ a chi-square variate on two degrees of freedom. This is a sensitivity distribution. The SD of the shared block perturbation stays 0.009. A second calculation fixes the crystal SD at 0.035. We assume failed complete blocks are repeated, with a 5% block failure rate and 10% independent crystal failure probability. These attrition assumptions affect recruitment cost only.
+
+For each of seven block counts we simulate 40,000 series and ask whether marginal 97.5% two-sided Student intervals resolve both signs for effects −0.05 and +0.05. With pilot uncertainty the probability is 65.8% for 12 blocks and 79.5% for 20. The first tested allocation to exceed 80% is 24 with 82.7%. The full model gives 98.2% at 24. For the local approximation the probability of correctly resolving both signs is only 6.6%. Power is a property of the chosen noise model.
+
+**Inference.** Fields are averaged equally within crystal. In the complete design the group mean averages one observation from each independent block. A multiplier of 2.398 on the standard error at 23 degrees of freedom gives marginal 97.5% intervals. Bonferroni coverage for both endpoints is at least 95% under the stated Student model. A separate paired contrast gives high minus low $0.0362$ with a nominal 95% interval 0.0157–0.0566. A separate uniform calibration simulator uses 24 blocks at $p±0.003$, shared log gain noise of SD 0.035, independent log errors of SD 0.01 and filling jitter of SD 0.0005. We resample main and calibration blocks independently 10,000 times, preserving joint charge and pair errors within each main block. Synthetic $A-D\,d\ln F/dp$ is 0.166 (0.148–0.185) and 0.127 (0.103–0.150) using marginal percentile intervals. These intervals do not include uncertainty in the physical theory.
+
+**Reproduction.** The README describes source checksums, scripts and data dictionaries. Synthetic series 0 and 1 inject opposite and equal endpoint signs, series 2 uses the one-scale tip, series 3 the full model, series 4 charge replay, and series 5 local substitution. Synthetic and digitized observations are separate tables. The Lean files establish the indicated algebraic implications. There is no certified error bound from a microscopic interacting solid to the effective Hamiltonian, no exhaustive search over alternative ordered phases and no claim of a measured endpoint value.

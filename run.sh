@@ -93,6 +93,14 @@ contacts() {
     start_analysis homogeneous python uniform_curve.py
     finish_analyses
 }
+alternate_charge() {
+    start_analysis extended python uniform_curve.py extend
+    start_analysis hartree python hartree.py
+    finish_analyses
+    start_analysis hartree_fit python hartree.py feed
+    start_analysis local_bounds python local_bound.py
+    finish_analyses
+}
 refinements() {
     start_analysis kinetic_test python kinetic_test.py
     start_analysis mechanisms python mechanisms.py
@@ -122,11 +130,12 @@ verify() {
     python figures.py
 }
 case "${PHASE:-all}" in
-    all) sources "$@"; base_models; instrument; contacts; refinements; fields; physical_checks; verify ;;
+    all) sources "$@"; base_models; instrument; contacts; refinements; fields; physical_checks; alternate_charge; verify ;;
     sources) sources "$@" ;;
     base_models) base_models ;;
     instrument) instrument ;;
     contacts) contacts ;;
+    alternate_charge) alternate_charge ;;
     refinements) refinements ;;
     physical_checks) physical_checks ;;
     fields) fields ;;

@@ -65,8 +65,8 @@ def build(name):
             level={'Heading1':1,'Heading2':2,'Heading3':3}.get(style,0)
             caption=title.startswith('Fig.')
             references=references or title=='References'
-            sz={1:39,2:27,3:23}.get(level,18 if references else 19 if caption else 20)
-            put(props,'spacing',before=85 if level else 0,after=56 if references else 76,line=228 if references else 252,lineRule='auto')
+            sz={1:39,2:27,3:23}.get(level,17 if references else 19 if caption else 20)
+            put(props,'spacing',before=85 if level else 0,after=38 if references else 76,line=205 if references else 252,lineRule='auto')
             put(props,'jc',val='center' if p.find('.//'+w+'drawing') is not None else 'left')
             for r in p.iter(w+'r'):
                 rp=r.find(w+'rPr')
