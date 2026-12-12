@@ -4,6 +4,7 @@ if __name__ == '__main__':
     cap_memory()
 
 import json
+from itertools import product
 from pathlib import Path
 import resource
 import subprocess
@@ -15,11 +16,12 @@ import numpy as np
 
 from bridge_limits import MAX_BYTES, share_memory
 from bridge_output import save_json
+from calibration import transfer
 from coherent import harmonic, allowed
 from conductance import compare, imbalance, spread
 from measurement import integrate
 from resolution import slopes
-from sign_audit import audit, mixture
+from sign_audit import amplitude_bounds, audit, mixture, shape_mixture
 from nonlinear_bound import certify, fields, combine, thermal
 from proofmath import R, ctx, rat, real, mesh, Tip, midpoint
 from projected import point
@@ -190,6 +192,74 @@ class NumericalTests(unittest.TestCase):
         for sigma, width in [(0., .05), (.02, 0.), (.01, .05)]:
             flat, d = slopes(E, primitive, spectrum*step, step, sigma, width)
             np.testing.assert_allclose([flat, d], [[1.7, 1.65]]*2, rtol=1e-11)
+
+    def test_affine_transfer(self):
+        axis = .00025*np.arange(-1400, 1401)
+        g = 3+np.array([1., 2.])[:, None]*(axis/.015)**2
+        scale, offset = np.array([.2, 3.]), np.array([.8, .1])
+        high = g*scale[:, None]+offset[:, None]
+        a, b, endpoint = transfer(axis, g, high, .025)
+        np.testing.assert_allclose(a, 1/scale, rtol=1e-12)
+        np.testing.assert_allclose(b, -offset/scale, atol=1e-12)
+        np.testing.assert_allclose(endpoint, g[:, -1], rtol=1e-12)
+        # Even with smoothing and nonparabolic terms, a sitewise gain on
+        # the second trace cancels when used in both the fit and endpoint.
+        g += np.cos(20*axis)
+        ref = transfer(axis, g, g, .025, .002)[-1]
+        reduced = transfer(axis, g, g*scale[:, None], .025, .002)[-1]
+        np.testing.assert_allclose(ref, reduced, rtol=1e-12)
+
+    def test_amplitude_extrema(self):
+        x = [R(1), -R(3)/4, R(0), R(1)/4, -R(1)]
+        mass = list(map(R, (5, 4, 1, 3, 2)))
+        eps = rat('.03')
+        lo, hi = amplitude_bounds(x, mass, eps)
+        values = []
+        for signs in product((-1, 1), repeat=len(x)):
+            y = [m/(1+sign*eps)**2 for m, sign in zip(mass, signs)]
+            values.append(2*sum(u*v for u,v in zip(x, y))/sum(y))
+        self.assertTrue(lo.overlaps(min(values, key=float)))
+        self.assertTrue(hi.overlaps(max(values, key=float)))
+
+    def test_equal_sum_different_sign(self):
+        # A flat tip measures the local density at +350 mV. Redistribute
+        # weight in four adjacent 50 mV strips. The first two end at the
+        # setpoint. The two central strips span the slope window.
+        row = json.loads((OUT/'bound_cas2Jpt_archive_12_160_640_d20.json').read_text())
+        i = np.arange(10)
+        x = -np.cos(2*np.pi*i/10)
+        idx = np.minimum(i, 10-i)
+        p = np.array(row['charges_before_centering'], dtype=float)[idx]
+        p += float(row['p'])-p.mean()
+        pair = np.mean(row['currents'], axis=1)[idx]
+        widths = np.full(4, .05)
+        centers = np.array([.275, .325, .375, .425])
+        delta = .03*x[:, None]*np.array([-1., 1., 1., -1.])
+        np.testing.assert_allclose(delta@widths, 0, atol=1e-16)
+        np.testing.assert_allclose(delta@(centers*widths), 0, atol=1e-16)
+        np.testing.assert_allclose(delta[:, :2]@widths[:2], 0, atol=1e-16)
+        self.assertTrue(np.all(1+delta > 0))
+        perturbed = p*(1+delta[:, 1:3].mean(axis=1))
+        self.assertGreater(harmonic(x, (pair/p)**2), 0)
+        self.assertLess(harmonic(x, (pair/perturbed)**2), 0)
+
+    def test_fixed_mean_spectrum(self):
+        # Positive channels have identical integrated site weights before
+        # and after mixing. Any common linear tip acts on their mean equally.
+        p = np.array([.11, .13])
+        spectrum = p[:, None]*np.array([[.75,.25], [.25,.75]])
+        mean = spectrum.sum(axis=0)/p.sum()
+        G = spectrum[:, 0]
+        x, pair = [R(1), R(-1)], [.13, .12]
+        sign, crossing = shape_mixture(x, [1, 1], list(map(real, pair)),
+                                       list(map(real, p)), list(map(real, G)))
+        self.assertEqual(sign, 'positive_then_negative')
+        for fraction in [0., float(crossing), 1.]:
+            s = (1-fraction)*p[:, None]*mean + fraction*spectrum
+            np.testing.assert_allclose(s.sum(axis=1), p)
+            np.testing.assert_allclose(s.sum(axis=0), spectrum.sum(axis=0))
+            if 0 < fraction < 1:
+                self.assertLess(abs(harmonic(np.array([1., -1.]), (pair/s[:, 0])**2)), 1e-12)
 
     def test_channel_signs(self):
         # +4/(1+2u)^2 - 1 changes sign at u = 1/2.

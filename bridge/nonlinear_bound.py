@@ -118,7 +118,8 @@ def evaluate_block(H, basis, h, f, S, tip, beta, variation, differential):
     t, div = thermal(lam, beta)
     A, U, V = projections(Q, basis, h, f)
     if differential is not None:
-        differential.observe(lam, U, f, gap)
+        for bias_mv, detector in differential.items():
+            detector.observe(lam, U, f, gap, bias_mv)
     # Taylor correction at the nearby diagonal matrix. Use a separate norm
     # estimate below for the second-order remainder and derivative variation.
     slope = Mat([[x*y for x, y in zip(row, div)] for row in A.tolist()])
@@ -155,13 +156,16 @@ def observables(counts, x, local, gaps, currents):
                 gap=total(gaps)/sum(counts), gap_A=harmonic(gaps), critical=critical)
 
 
-def certify(model, p=.17, n=20, nt=40, mode='archive', L=10, h=1, radius='2e-12', sigma_mv=None):
+def certify(model, p=.17, n=20, nt=40, mode='archive', L=10, h=1, radius='2e-12',
+            sigma_mv=None, spectroscopy=False):
     if not __debug__:
         raise RuntimeError('certificate requires assertions')
     if L < 3 or not 0 < h < L or gcd(h, L) != 1 or n < L or n % L:
         raise ValueError('expected a full period and a compatible sample mesh')
     with ctx.workprec(112):
-        return _certify(model, p, n, nt, mode, L, h, radius, sigma_mv)
+        if spectroscopy and sigma_mv is None:
+            raise ValueError('spectroscopy requires a bias resolution')
+        return _certify(model, p, n, nt, mode, L, h, radius, sigma_mv, spectroscopy)
 
 
 @lru_cache(maxsize=1)
@@ -171,7 +175,7 @@ def _tip(n, coefficient, precision, sigma_mv):
     return Tip(n, rat(coefficient), sigma_mv=sigma_mv)
 
 
-def _certify(model, p, n, nt, mode, L, h, radius, sigma_mv):
+def _certify(model, p, n, nt, mode, L, h, radius, sigma_mv, spectroscopy):
     counts, cos, basis = fields(L)
     k = len(counts)
     x = [-cos[(j*h) % L] for j in range(k)]
@@ -198,9 +202,12 @@ def _certify(model, p, n, nt, mode, L, h, radius, sigma_mv):
         return combine(basis, counts, values)
     Z, S = field(z), field([v.sqrt() for v in z])
     differential = None
+    sheets = []
     if sigma_mv is not None:
         from differential_bound import Differential
         differential = Differential(tip.normal, basis, S)
+        biases = range(150, 351, 25) if spectroscopy else (350,)
+        sheets = [{v:Differential(tip.normal, basis, S) for v in biases} for _ in range(2)]
     onsite = constants()[1][-1]
     B = field([drive*v*u for v, u in zip(z, x)])
     V = field([v+drive*onsite*u for v, u in zip(potential, x)])
@@ -211,19 +218,23 @@ def _certify(model, p, n, nt, mode, L, h, radius, sigma_mv):
     residual = Mat(3*k, 1)
     jac = Mat(3*k, 3*k)
     current = Mat(k, 1)
+    components = [Mat(k, 1), Mat(k, 1)]
     pole = R(10)
     worst = R(0)
     error = R(0)
     lip = R(0)
     blocks = 2*n*n//L
-    for e, de, hform, fform in mesh(n, L):
+    for index, (e, de, hform, fform) in enumerate(mesh(n, L)):
+        sheet = index//(blocks//2)
+        detector = sheets[sheet] if sheets else None
         normal = average(Z, e)+average(B, de)+V+average(C, hform)
         H = block_matrix(normal, average(G, fform))
         val, diff, j, bound, rho, floor = evaluate_block(H, basis, hform, fform, S,
-                                                     tip, beta, variation, differential)
+                                                     tip, beta, variation, detector)
         residual += val
         jac += diff
         current += j
+        components[sheet] += j
         error += rho*bound
         lip += bound
         pole = min(pole, floor.lower())
@@ -259,8 +270,33 @@ def _certify(model, p, n, nt, mode, L, h, radius, sigma_mv):
 
 
     if differential is not None:
-        assert differential.blocks == blocks
         perturbation = mmax(z)*(worst+variation*distance/r)
+        result['sheets'] = []
+        for name, sweep, component in zip(('+', '-'), sheets, components):
+            detector = sweep[350]
+            assert detector.blocks*2 == blocks
+            differential.blocks += detector.blocks
+            differential.total += detector.total
+            differential.inverse_gap += detector.inverse_gap
+            mass, direct, filtered = detector.measures(perturbation)
+            # Each term includes its share of the full Brillouin-zone
+            # normalization. The summed current error also bounds either
+            # sheet because the per-block remainder bounds are nonnegative.
+            result['sheets'].append(dict(sheet=name,
+                currents=[interval(v+err(error/blocks)) for v in (component/blocks).entries()],
+                mass=[interval(m/2) for m in mass],
+                direct=[interval(g/2) for g in direct],
+                filtered=[interval(g/2) for g in filtered]))
+            if spectroscopy:
+                spectrum = {}
+                for bias, sensor in sweep.items():
+                    if bias == 350:
+                        continue
+                    assert sensor.blocks*2 == blocks
+                    _, direct, filtered = sensor.measures(perturbation)
+                    spectrum[str(bias)] = dict(direct=[interval(g/2) for g in direct],
+                                               filtered=[interval(g/2) for g in filtered])
+                result['sheets'][-1]['spectrum'] = spectrum
         result['differential'] = differential.result(perturbation, x, counts, local, currents)
     return result
 
@@ -274,17 +310,20 @@ def main():
     parser.add_argument('--nt', type=int, default=40)
     parser.add_argument('--period', type=int, choices=[10, 19], default=10)
     parser.add_argument('--sigma-mv', type=int, help='also bound Gaussian dI/dV at +350 mV')
+    parser.add_argument('--spectroscopy', action='store_true', help='resolve 150 to 350 mV by sheet')
     args = parser.parse_args()
     model = drive_by_name(args.model)
     L, h = (10, 1) if args.period == 10 else (19, 2)
     for p in args.p:
-        result = certify(model, p, args.n, args.nt, args.mode, L, h, sigma_mv=args.sigma_mv)
+        result = certify(model, p, args.n, args.nt, args.mode, L, h, sigma_mv=args.sigma_mv,
+                         spectroscopy=args.spectroscopy)
         tag = f'{model.name}_{args.mode}_{round(100*p)}_{args.n}_{args.nt}'
         if L != 10:
             tag += f'_{L}_{h}'
         if args.sigma_mv is not None:
             tag += f'_d{args.sigma_mv}'
-        path = OUT/f'bound_{tag}.json'
+        prefix = 'spectrum' if args.spectroscopy else 'bound'
+        path = OUT/f'{prefix}_{tag}.json'
         save_json(path, result)
         print(path.name, 'A', result['A'], 'A_pair', result['A_pair'], flush=True)
 

@@ -89,10 +89,13 @@ class Differential:
         self.blocks = 0
         self.inverse_gap = R(0)
 
-    def observe(self, lam, U, f, gap):
+    def observe(self, lam, U, f, gap, bias_mv=350):
         positive = [i for i, v in enumerate(lam) if v > 0]
         assert len(positive) == len(f)
-        g0, g1 = zip(*(self.kernel.evaluate(lam[i]) for i in positive))
+        # V - s - E = .35 - (s + .35 - V) - E. The projector still
+        # uses the unshifted eigenvalue. Only the smooth kernel changes.
+        offset = rat(350-bias_mv)/1000
+        g0, g1 = zip(*(self.kernel.evaluate(lam[i]+offset) for i in positive))
         W = self.S*Mat([[row[i] for i in positive] for row in U.tolist()])
         F = diagonal(f)*W
         tests = [W*W.transpose(), W*diagonal(g0)*W.transpose(), F*diagonal(g1)*F.transpose()]
@@ -100,7 +103,7 @@ class Differential:
         self.blocks += 1
         self.inverse_gap += 1/(2*gap)
 
-    def result(self, perturbation, x, counts, local, pair):
+    def measures(self, perturbation):
         # The projector changes by <= perturbation/(2g). The differentiated
         # kernel has derivative bounded by sigma^-3 on the positive half-line,
         # and a jump across the gap bounded by sigma^-2.
@@ -109,12 +112,17 @@ class Differential:
         mass_error = err(perturbation*inverse)
         kernel_error = err(perturbation*(1/sigma+inverse)/sigma**2)
         mass, direct, filtered = [], [], []
-        for p, (m, a, b) in zip(local, (self.total/self.blocks).tolist()):
+        for m, a, b in (self.total/self.blocks).tolist():
             m += mass_error
             assert m > 0
             mass.append(m)
-            direct.append((a+kernel_error)*p/m)
+            direct.append(a+kernel_error)
             filtered.append(b+kernel_error)
+        return mass, direct, filtered
+
+    def result(self, perturbation, x, counts, local, pair):
+        mass, original, filtered = self.measures(perturbation)
+        direct = [g*p/m for g, p, m in zip(original, local, mass)]
 
         def score(G):
             answer = dict(G=[list(clip_bounds(g)) for g in G], positive=all(g > 0 for g in G))

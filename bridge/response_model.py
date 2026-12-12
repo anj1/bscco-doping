@@ -21,7 +21,7 @@ TMP.mkdir(exist_ok=True)
 def save(name,rows):
     keys=list(dict.fromkeys(k for r in rows for k in r))
     with atomic_file(OUT/name, newline='') as f:
-        w=csv.DictWriter(f,fieldnames=keys)
+        w=csv.DictWriter(f,fieldnames=keys,lineterminator='\n')
         w.writeheader()
         w.writerows(rows)
 
@@ -55,7 +55,7 @@ def cluster_drive(n=2,key='Jpt',**kw):
     a=series(n,**kw)
     return slope('cas'+str(n)+key,[q['d'] for q in a],[q[key] for q in a])
 
-MODELS = ('cas2Jpt', 'natural3', 'cas2J73', 'cas2J', 'cas3Jpt',
+MODELS = ('cas2Jpt', 'natural3', 'cas2J73', 'cas2J', 'cas3Jpt', 'ligand3', 'natural3_common',
           'cas2Jpt_cc', 'cas2Jpt_apical', 'cas2Jpt_radial')
 
 
@@ -63,6 +63,12 @@ def drive_by_name(name):
     """Keep each electronic control in a distinct output namespace."""
     if name == 'natural3':
         data = [json.loads((OUT/f'{i}_natural3.json').read_text()) for i in range(1, 5)]
+        return slope(name, [q['d'] for q in data], [q['Jpt'] for q in data])
+    if name in ('ligand3', 'natural3_common'):
+        base = '3_def2-svp_1_0_0_2_cas3_1_fixed_ligand' if name=='ligand3' else 'natural3'
+        data = [json.loads((OUT/f'{i}_{base}_partition.json').read_text()) for i in range(1, 5)]
+        if any(abs(s['projection']-1) > 1e-9 for q in data for s in q['states']):
+            raise ArithmeticError('changed the active space')
         return slope(name, [q['d'] for q in data], [q['Jpt'] for q in data])
     if name not in MODELS:
         raise ValueError(name)

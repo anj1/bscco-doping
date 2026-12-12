@@ -28,17 +28,21 @@ def rotate(mf,lig):
     U,_,_=np.linalg.svd(O.T@mf.get_ovlp()@X[:,:-2])
     return np.column_stack((O@U[:,len(lig):],X,V))
 
-def casscf(mf,mo,n):
-    ne=2*n-2
+def casscf(mf,mo,n,fixed_ligand=False):
     # One singlet and the fully polarized two-hole triplet carry equal weight.
     mc=mcscf.CASSCF(mf,n,(n-1,n-1))
     mc=mcscf.state_average_mix_(mc,[v[0] for v in solvers(mf.mol,n)],[.5,.5])
+    if fixed_ligand:
+        # Exclude rotations of the first active orbital. The shared O 2px
+        # remains in the configuration space of both spin sectors.
+        mc.frozen=[mc.ncore]
     mc.conv_tol=1e-9
     mc.conv_tol_grad=2e-5
     mc.max_cycle_macro=90
     mc.kernel(mo)
     log('SA-CASSCF',n,mc.converged,'exchange',(mc.e_states[1]-mc.e_states[0])*EV)
-    assert mc.converged
+    if not mc.converged:
+        raise ArithmeticError('state-averaged orbital optimization did not converge')
     return mc.mo_coeff
 
 def correlate(mf,M,n,nev,name):
@@ -65,10 +69,14 @@ def correlate(mf,M,n,nev,name):
     return data
 
 def run(index,extent=3,basis='def2-svp',rel=True,apical=False,df=False,embedding=1,
-        n=2,opt=True,nev=True,verbose=3):
+        n=2,opt=True,nev=True,verbose=3,fixed_ligand=False):
+    if fixed_ligand and (n != 3 or not opt):
+        raise ValueError('a fixed shared ligand requires a three-orbital optimization')
     kw=dict(extent=extent,basis=basis,rel=rel,apical=apical,df=df,embedding=embedding)
     tag=cache_key(index,**kw)
     name=f'{tag}_cas{n}_{int(opt)}'
+    if fixed_ligand:
+        name+='_fixed_ligand'
     cache=CACHE/(name+'.npy')
     mf,sv=reference(index,**kw,verbose=verbose)
     if min(sv)<.7:raise ArithmeticError('wrong orbital sector')
@@ -77,14 +85,22 @@ def run(index,extent=3,basis='def2-svp',rel=True,apical=False,df=False,embedding
     else:
         M=rotate(mf,list(range(2,n)))
         if opt:
-            M=casscf(mf,M,n)
+            M=casscf(mf,M,n,fixed_ligand)
             save_npy(cache,M)
     X=M[:,73-n:73]
     U=mf.mo_coeff[:,mf.mo_occ==1].T@mf.get_ovlp()@X
     span=np.linalg.svd(U,compute_uv=False)
     log('span',span)
-    assert span.min()>.7
+    if span.min() <= .7:
+        raise ArithmeticError('lost a magnetic orbital')
+    if fixed_ligand:
+        ligand=active(mf,[2])[:,0]
+        retained=np.linalg.norm(ligand@mf.get_ovlp()@X)
+        log('shared oxygen projection',retained)
+        np.testing.assert_allclose(retained,1,rtol=0,atol=1e-9)
     row=correlate(mf,M,n,nev,name)
+    if fixed_ligand:
+        row.update(fixed_ligand=True,ligand_projection=float(retained))
     d=mf.mol.atom_coords(unit='Angstrom')[-1,2]
     row.update(name=name,index=index,n=n,opt=opt,d=d,overlap=sv.min(),span=span.min(),**kw)
     save_json(OUT/(name+'.json'), row)

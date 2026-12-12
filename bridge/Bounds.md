@@ -63,3 +63,35 @@ For a multiplicative perturbation Gᵢ ↦ Gᵢuᵢ with |uᵢ−1| ≤ ε < 1, 
     ε < critical = (√P−√N)/(√P+√N).
 
 At equality the worst case has zero numerator. A negative threshold indicates an already negative nominal harmonic. [Conductance.lean](lean/Conductance.lean) checks the extremizer and equivalence for arbitrary finite weights with P,N positive. The Lean proof concerns the conductance inequality. The numerical interval verification is separate.
+
+For **known** positive ratios rᵢ = Gᵢ/pᵢ start at the nominal weights wᵢ = xᵢ(jᵢ/pᵢ)², including multiplicities. Define u₊² = P / ∑_{w>0} wᵢ/rᵢ² and u₋² = N / ∑_{w<0} |wᵢ|/rᵢ². The numerator has the sign of P/u₊² − N/u₋². The theorem `signed_gain` gives the exact test
+
+    A > 0  ⇔  (u₊−u₋)/(u₊+u₋) < critical.
+
+Both effective gains lie between the smallest and largest rᵢ. Thus the magnitude of this signed imbalance is at most (max r−min r)/(max r+min r), the minimum pointwise relative error after one common gain. For the smooth family rᵢ = 1+a xᵢ, the derivative of ∑ wᵢ/rᵢ² is −2∑ wᵢ xᵢ/rᵢ³ < 0. [sign_audit.py](sign_audit.py) brackets the unique zero by bisection with definite Arb signs. It reports bounds from JSON endpoints rounded outward, with the same fields and centered charge as in the original solve.
+
+## Differential conductance
+
+The `--sigma-mv` option encloses one specified resolution experiment. Let φ be the standard normal density and V = 0.35. For N = 2 nt² tip modes with normal dispersion v, energy E and form factor f, use weights b = (1−v/E)/(2N) for the direct channel and b f² for the filtered channel. Each positive measure has mass at most one. For a sample pole s the kernel is
+
+    K(s) = 1_{s>0} ∑ b φ′((V−s−E)/σ) / σ².
+
+This differentiates the convolution of the **positive-bias current** with a Gaussian. The current is extended by zero on negative bias. σ is a specified numerical width in volts. The calculation uses the zero-temperature tunneling occupations and the same tip solution as the pair kernel. The common tip scale cancels. No instrumental or lifetime fit is implicit.
+
+Let U be the particle rows of Q restricted to positive eigenvalues. Average tr(Pⱼ X diag(K) Xᵀ) over blocks, with X = SU for direct tunneling and X = diag(fform) SU for filtered tunneling. The empty mass Mⱼ uses X = SU and K = 1 on the positive spectrum. To impose the proposed sum rule exactly, multiply the direct conductance by pⱼ/Mⱼ. The filtered operator has its own spectral weight. [sign_audit.py](sign_audit.py) also tests the original direct conductance without this correction.
+
+[differential_bound.py](differential_bound.py) centers s and E on a grid of spacing σ/20. Each dimensionless deviation is checked to be at most 0.025001. If d is their sum and y the centered argument, use
+
+    φ′(y−d) = −φ(y) ∑_{k=0}^6 He_{k+1}(y) dᵏ/k! + R.
+
+The polynomials are the probabilists' Hermite polynomials. Fourier inversion bounds the eighth derivative by the eighth absolute Gaussian moment divided by √(2π). The kernel remainder is therefore at most 105 × 0.050002⁷ / (√(2π) σ² 7!). Expand dᵏ by the binomial theorem, accumulate each tip moment per bin, then convolve the reversed moments with the derivative coefficients using Arb polynomials. Evaluate the resulting polynomial at the sample deviation. There is no assumption that the mass lies at the bin center.
+
+For the positive spectral projector the divided differences are bounded by 1/(2g). For the differential kernel the same-side bound is σ⁻³ and the opposite-side bound is σ⁻²/(2g), using |φ′|, |φ″| ≤ 1. As above, multiply by max z and by max ρ + v(s₀/(1−q)), where s₀ is the contraction step. The code uses the mean of 1/(2g) over blocks and adds both bounds conservatively. Positivity is checked before any division by the measured channel.
+
+## All channel intensities
+
+Let Dᵢ and Fᵢ denote the direct and filtered derivatives. For Gᵢ = (1−u) Dᵢ + u Fᵢ and Dᵢ > 0, the positive domain in [0,1] ends at the smaller of 1 and the Dᵢ/(Dᵢ−Fᵢ) for Fᵢ < 0. Exclude any endpoint at which a conductance vanishes. Use an upper enclosure U of the endpoint and substitute u = U t/(1+t). With all denominators positive the sign is the sign of
+
+    ∑ᵢ mᵢ xᵢ jᵢ² ∏_{k≠i} [Dₖ + t (Dₖ + U(Fₖ−Dₖ))]².
+
+If all coefficients have one strict sign, it holds on the whole admissible interval, including the limit at infinity when defined. If initial coefficients are positive and the rest negative, divide by the power of t of the last positive term. The resulting function is strictly decreasing on t > 0. Bisection with interval signs isolates the one crossing after checking it is inside the admissible domain. Other patterns are left inconclusive. This test covers incoherent intensity mixing at fixed relative channel weights across sites. The normalized pair harmonic at pure-channel endpoints is a limit when the overall cross-channel pair amplitude vanishes.

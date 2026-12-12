@@ -43,6 +43,34 @@ def tolerance(weights, x):
     return box, a.union(b), pos, neg
 
 
+def amplitude_bounds(x, mass, epsilon):
+    """Sharp range of 2 sum(x y)/sum(y) when y_i = mass_i/(1+e_i)^2.
+
+    At a minimum, only sites below the resulting mean take the large mass.
+    Reverse this assignment for a maximum. Scan the possible split points.
+    """
+    assert 0 <= epsilon < 1 and all(a > 0 for a in mass)
+    order = sorted(range(len(x)), key=lambda i: float(x[i]))
+    assert all(x[i] < x[k] for i, k in zip(order, order[1:]))
+    endpoints = []
+    for e in (epsilon, -epsilon):
+        low, high = 1/(1-e)**2, 1/(1+e)**2
+        values = []
+        for split in range(len(order)+1):
+            weights = [mass[i]*(low if k < split else high) for k, i in enumerate(order)]
+            values.append(2*sum(x[i]*v for i, v in zip(order, weights))/sum(weights))
+        ex = min if not endpoints else max
+        endpoints.append(ex(v.lower() for v in values).union(ex(v.upper() for v in values)))
+    return endpoints
+
+
+def sign_radius(x, mass):
+    """Positive or negative according to the nominal sign of the harmonic."""
+    pos = sum(t*y for t, y in zip(x, mass) if t > 0).sqrt()
+    neg = (-sum(t*y for t, y in zip(x, mass) if t < 0)).sqrt()
+    return (pos-neg)/(pos+neg)
+
+
 def mixture(x, counts, j, direct, filtered):
     """Sign over every nonnegative channel mixture with positive site conductances.
 
@@ -96,6 +124,20 @@ def mixture(x, counts, j, direct, filtered):
     return low.union(U), sign, crossing
 
 
+def shape_mixture(x, counts, j, p, G):
+    """Remove the site dependence of the spectral shape at fixed mean spectrum.
+
+    For a common tip the current is linear in the sample spectrum. Replace
+    each local spectrum by p_i times the spatial mean per hole, then mix
+    that with the original. This keeps the mean current at every bias.
+    """
+    mean = sum(m*g for m, g in zip(counts, G))/sum(m*v for m, v in zip(counts, p))
+    reference = [mean*v for v in p]
+    assert all(g > 0 for g in G)
+    _, sign, crossing = mixture(x, counts, j, reference, G)
+    return sign, crossing
+
+
 def audit(path):
     record = json.loads(path.read_text())
     counts, cos, _ = fields(record['L'])
@@ -116,6 +158,11 @@ def audit(path):
     add('critical', critical)
     add('cosine', smooth)
     add('A_sum', read_ball(record['A']))
+    nominal = [m*(v/z)**2 for m, v, z in zip(counts, j, p)]
+    for percent in (1, 2, 3, 5):
+        bottom, top = amplitude_bounds(x, nominal, rat(percent)/100)
+        row[f'A_min_{percent}pct'] = clip_bounds(bottom)[0]
+        row[f'A_max_{percent}pct'] = clip_bounds(top)[1]
     trial = [m*(v/(z*(1+rat('.03')*u)))**2 for m, v, z, u in zip(counts, j, p, x)]
     add('A_cosine_3pct', 2*sum(u*w for u, w in zip(x, trial))/sum(trial))
     if 'differential' in record:
@@ -133,8 +180,13 @@ def audit(path):
             assert (signed < critical and A > 0) or (signed > critical and A < 0) or (
                 signed.overlaps(critical) or A.contains(0))
             add('A_'+label, A)
+            add('critical_'+label, sign_radius(x, [m*(v/g)**2 for m,v,g in zip(counts,j,G)]))
             add('imbalance_'+label, signed)
             add('error_'+label, read_ball(data[label]['error']))
+            shape_sign, fraction = shape_mixture(x, counts, j, p, G)
+            row['shape_sign_'+label] = shape_sign
+            if fraction is not None:
+                add('shape_crossing_'+label, fraction)
         direct = list(map(read_ball, data['direct']['G']))
         filtered = list(map(read_ball, data['filtered']['G']))
         mass = list(map(read_ball, data['mass']))
