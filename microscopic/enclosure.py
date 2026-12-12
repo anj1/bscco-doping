@@ -39,6 +39,50 @@ def gram_norm(Q):
 
 def norm_op(Q):return gram_norm(adj(Q)*Q).sqrt().upper()
 
+def integrated_gram(A,B,t):
+    """U=exp(-itA) and the average of U(s)^* B U(s) from 0 to t.
+    A triangular exponential evaluates the integral in one ball operation.
+    B may be an upper matrix in Loewner order.
+    """
+    t=real(t)
+    n=A.nrows()
+    Z=acb_mat(2*n,2*n)
+    for i in range(n):
+        for j in range(n):
+            Z[i,j]=Z[i+n,j+n]=A[i,j]*acb(0,-t)
+            Z[i,j+n]=B[i,j]
+    Y=Z.exp()
+    U=acb_mat([[Y[i,j] for j in range(n)] for i in range(n)])
+    V=acb_mat([[Y[i,j+n] for j in range(n)] for i in range(n)])
+    return U,adj(U)*V
+
+def trajectory(c,rho,t,dual=True):
+    """Enclose the norm error on a normalized purification of rho.
+    Only retained trajectories and residual norms enter these upper bounds.
+    """
+    t=positive(real(t),'gate time')
+    # A scalar energy shift changes only a global phase.
+    H=c.B-identity(c.B.nrows())*c.shift
+    U,D=integrated_gram(H,c.raw,t)
+    avg=expectation(rho*D).upper()
+    if avg<0:raise ArithmeticError('Negative omitted probability')
+    err=t*avg.sqrt()
+    bounds=dict(global_norm=t*gram_norm(c.raw).sqrt(),trajectory=err)
+    if dual:
+        _,B=integrated_gram(H,c.dual,t)
+        energy=positive(expectation(rho*c.B),'shifted energy')
+        weight=expectation(rho*B).upper()
+        if weight<0:raise ArithmeticError('Negative weighted residual')
+        bounds['form']=(2*t*(energy*weight).sqrt()).sqrt()
+        # Integrate by parts in the unshifted interaction picture with
+        # B=H+shift. The inverse times R equals (B^-1-G)R since PR=0.
+        delta=c.defect()
+        initial=expectation(rho*c.raw).upper()
+        final=expectation((U*rho*adj(U))*c.raw).upper()
+        speed=expectation((c.B*rho*c.B)*D).upper()
+        bounds['parts']=delta*(initial.sqrt()+final.sqrt()+t*speed.sqrt())
+    return U,bounds
+
 def plus_error(value,error):
     return checked(value+arb(0,abs(error).upper()),'measurement')
 
@@ -128,10 +172,8 @@ def propagate(initial,controls,meter,meter_norm):
     err=real(initial.distance)
     for c,time,*cayley in controls:
         t=positive(real(time),'duration')
-        u=c.unitary(t)
-        # Uniform residual norm bounds the Duhamel integral. Refine via
-        # the inverse estimate if a cutoff and a step count were provided.
-        estimates=[arb(2),t*gram_norm(c.raw).sqrt()]
+        u,track=trajectory(c,rho,t)
+        estimates=[arb(2),*track.values()]
         for cut,N in cayley:
             estimates.append(cayley_bound(t,expectation(rho*c.B),c.defect(),cut,N))
         err+=2*upper_min(*estimates)

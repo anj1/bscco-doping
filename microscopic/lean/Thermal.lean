@@ -44,9 +44,10 @@ theorem schur (u v r mixed : ℝ) (hr : 0 < r) (mix : -u*v ≤ mixed) :
   linarith
 
 -- Shifted entropy variational bound. h0 includes log of the trial
--- degeneracy. z bounds the log comparison heat trace with that term removed.
+-- degeneracy. P is the comparison energy divided by gap, bounding the
+-- excited population. z bounds the log comparison heat trace with that term removed.
 theorem coldOccupation (mean ent h0 z P gap k beta t eta : ℝ)
-    (hb : 0 < beta) (hg : 0 < gap) (hk : 0 < eta)
+    (hb : 0 < beta) (hg : 0 < gap) (_hk : 0 < eta)
     (frac : 0 < 1-eta-t)
     (free : beta*mean - ent ≤ -h0)
     (entropy : ent ≤ beta*t*gap*P + h0 + z)

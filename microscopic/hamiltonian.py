@@ -95,6 +95,7 @@ class Hamiltonian:
         self.bands=[]
         self.directions=[]
         self.radiation=radiation
+        self.explicit_modes=len(modes)
         extra=radiation.retained(self.L,self.c) if radiation is not None else []
         self.modes=tuple(modes)+tuple(extra)
         self.radius=1
