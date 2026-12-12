@@ -10,6 +10,21 @@ from functools import lru_cache
 def harmonic(x,v):
     return 2*np.tensordot(v,x,axes=(-1,0))/np.sum(v,axis=-1)
 
+def allowed(x,sig):
+    # G_i -> G_i(1+delta_i), |delta_i| <= eps. Sharp sign threshold.
+    pos=x[x>0]@sig[x>0]
+    neg=-x[x<0]@sig[x<0]
+    return (np.sqrt(pos)-np.sqrt(neg))/(np.sqrt(pos)+np.sqrt(neg))
+
+def masses(H,high,p):
+    j=H.energy
+    lo=H.even[0,:,j==0].sum(0)*.5
+    a=H.even[0][:,(j>0)&(j<=high)].sum(1)+lo
+    b=H.even[0][:,j>0].sum(1)+lo
+    # Use the actual spectral sum. The zero-T step used for contacts differs
+    # slightly from the finite-temperature number equation.
+    return a,b
+
 def pair_kernel(h,t):
     # Simpson-like accuracy by linear interpolation in the sample histogram.
     # Contract the tip through a Hankel matrix by linear convolution.

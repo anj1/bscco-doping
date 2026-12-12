@@ -8,19 +8,15 @@ if __name__ == '__main__':
     cap_memory()
 
 import argparse
+from functools import lru_cache
 from math import gcd
 import numpy as np
 from scipy.optimize import root
 
 from bridge_output import save_json
-from proofmath import (R, Mat, ctx, rat, real, mat, midpoint, eye, mmax, sup, fro,
+from proofmath import (R, Mat, ctx, rat, diagonal, mat, midpoint, eye, mmax, sup, fro,
                        err, constants, mesh, clip_bounds, exact_vec, Tip)
-from response_model import charge, cluster_drive, ProjectedCell, uniform, OUT, P
-
-
-def diagonal(values):
-    return Mat([[v if i == j else 0 for j in range(len(values))]
-                for i, v in enumerate(values)])
+from response_model import charge, drive_by_name, MODELS, ProjectedCell, uniform, OUT, P
 
 
 def fields(L):
@@ -113,7 +109,7 @@ def projections(Q, basis, h, f):
     return Mat([row.entries() for row in rows]), U, V
 
 
-def evaluate_block(H, basis, h, f, S, tip, beta, variation):
+def evaluate_block(H, basis, h, f, S, tip, beta, variation, differential):
     values, lam, Q, residual = eig_frame(H)
     rho = fro(residual)
     gap = min(abs(v) for v in lam)-rho-variation
@@ -121,6 +117,8 @@ def evaluate_block(H, basis, h, f, S, tip, beta, variation):
         raise ArithmeticError('sample pole may cross zero')
     t, div = thermal(lam, beta)
     A, U, V = projections(Q, basis, h, f)
+    if differential is not None:
+        differential.observe(lam, U, f, gap)
     # Taylor correction at the nearby diagonal matrix. Use a separate norm
     # estimate below for the second-order remainder and derivative variation.
     slope = Mat([[x*y for x, y in zip(row, div)] for row in A.tolist()])
@@ -131,8 +129,8 @@ def evaluate_block(H, basis, h, f, S, tip, beta, variation):
     anomalous = S*U*diagonal(tip.kernel(values))*V.transpose()*S
     current = Mat([[(average(Aj, f)*anomalous).trace()] for Aj in basis])
     # The trace against a symmetric test matrix uses either off-diagonal block.
-    current_err = (rho+variation)/(gap*(gap+tip.minimum))
-    return center, derivative, current, current_err, rho, gap
+    kernel_lip = 1/(gap*(gap+tip.minimum))
+    return center, derivative, current, kernel_lip, rho, gap
 
 
 def interval(x):
@@ -148,8 +146,8 @@ def observables(counts, x, local, gaps, currents):
     assert all(v > 0 for v in local+gaps+currents)
     proxy = [(j/p)**2 for j, p in zip(currents, local)]
     raw = [a*g*g for a, g in zip(proxy, gaps)]
-    pos = total([max(u, R(0))*v for u, v in zip(x, proxy)])
-    neg = total([max(-u, R(0))*v for u, v in zip(x, proxy)])
+    pos = total([(abs(u)+u)*v/2 for u, v in zip(x, proxy)])
+    neg = total([(abs(u)-u)*v/2 for u, v in zip(x, proxy)])
     assert pos > 0 and neg > 0
     critical = (pos.sqrt()-neg.sqrt())/(pos.sqrt()+neg.sqrt())
     return dict(A_pair=harmonic([j*j for j in currents]), A=harmonic(proxy),
@@ -157,16 +155,23 @@ def observables(counts, x, local, gaps, currents):
                 gap=total(gaps)/sum(counts), gap_A=harmonic(gaps), critical=critical)
 
 
-def certify(model, p=.17, n=20, nt=40, mode='archive', L=10, h=1, radius='2e-12'):
+def certify(model, p=.17, n=20, nt=40, mode='archive', L=10, h=1, radius='2e-12', sigma_mv=None):
     if not __debug__:
         raise RuntimeError('certificate requires assertions')
     if L < 3 or not 0 < h < L or gcd(h, L) != 1 or n < L or n % L:
         raise ValueError('expected a full period and a compatible sample mesh')
     with ctx.workprec(112):
-        return _certify(model, p, n, nt, mode, L, h, radius)
+        return _certify(model, p, n, nt, mode, L, h, radius, sigma_mv)
 
 
-def _certify(model, p, n, nt, mode, L, h, radius):
+@lru_cache(maxsize=1)
+def _tip(n, coefficient, precision, sigma_mv):
+    # One grid per series. Include working precision in the cache key.
+    assert ctx.prec == precision
+    return Tip(n, rat(coefficient), sigma_mv=sigma_mv)
+
+
+def _certify(model, p, n, nt, mode, L, h, radius, sigma_mv):
     counts, cos, basis = fields(L)
     k = len(counts)
     x = [-cos[(j*h) % L] for j in range(k)]
@@ -185,13 +190,17 @@ def _certify(model, p, n, nt, mode, L, h, radius):
     potential, chi, gap = [exact_vec(v) for v in y.reshape(3, k)]
     assert min(gap) > r
     J, dJ = rat(model.J), rat(model.dJ)
-    tip = Tip(nt, J)
+    tip = _tip(nt, str(model.J), ctx.prec, sigma_mv)
     alpha = [3*J*(1+drive*dJ*u)/(2*(1+v)**2) for u, v in zip(x, local)]
     assert min(alpha) > 0
     z = [2*v/(1+v) for v in local]
     def field(values):
         return combine(basis, counts, values)
     Z, S = field(z), field([v.sqrt() for v in z])
+    differential = None
+    if sigma_mv is not None:
+        from differential_bound import Differential
+        differential = Differential(tip.normal, basis, S)
     onsite = constants()[1][-1]
     B = field([drive*v*u for v, u in zip(z, x)])
     V = field([v+drive*onsite*u for v, u in zip(potential, x)])
@@ -205,16 +214,18 @@ def _certify(model, p, n, nt, mode, L, h, radius):
     pole = R(10)
     worst = R(0)
     error = R(0)
+    lip = R(0)
     blocks = 2*n*n//L
     for e, de, hform, fform in mesh(n, L):
         normal = average(Z, e)+average(B, de)+V+average(C, hform)
         H = block_matrix(normal, average(G, fform))
-        val, diff, j, eps, rho, floor = evaluate_block(H, basis, hform, fform, S,
-                                                     tip, beta, variation)
+        val, diff, j, bound, rho, floor = evaluate_block(H, basis, hform, fform, S,
+                                                     tip, beta, variation, differential)
         residual += val
         jac += diff
         current += j
-        error += eps
+        error += rho*bound
+        lip += bound
         pole = min(pole, floor.lower())
         worst = max(worst, rho.upper())
 
@@ -232,39 +243,50 @@ def _certify(model, p, n, nt, mode, L, h, radius):
     norm = sup(eye(3*k)-inv*D)
     if not (norm < 1 and step+r*norm < r):
         raise ArithmeticError(('contraction failed', step, norm, r))
+    # A posteriori distance to the fixed point. Each current test has
+    # Frobenius norm at most ||S||_2^2 = max(z).
+    distance = step/(1-norm)
+    error = mmax(z)*(error + lip*variation*distance/r)
     currents = [v+err(error/blocks) for v in (current/blocks).entries()]
-    gaps = [v+err(r) for v in gap]
+    gaps = [v+err(distance) for v in gap]
     values = observables(counts, x, local, gaps, currents)
-    return dict(model=model.name, J=str(model.J), dJ=str(model.dJ), p=str(p), mode=mode,
+    result = dict(model=model.name, J=str(model.J), dJ=str(model.dJ), p=str(p), mode=mode,
                 n=n, L=L, h=h, blocks=blocks, precision=ctx.prec, charges_before_centering=inputs,
                 tip=tip.stats, center=y.tolist(), radius=radius, step=interval(step)[1],
-                norm=interval(norm)[1], min_abs_pole=interval(pole)[0],
+                norm=interval(norm)[1], distance=interval(distance)[1], min_abs_pole=interval(pole)[0],
                 max_frame_residual=interval(worst)[1], currents=list(map(interval, currents)),
                 **{key: interval(v) for key, v in values.items()})
 
 
+    if differential is not None:
+        assert differential.blocks == blocks
+        perturbation = mmax(z)*(worst+variation*distance/r)
+        result['differential'] = differential.result(perturbation, x, counts, local, currents)
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--model', choices=['cas2Jpt', 'natural3', 'cas2J73'], default='cas2Jpt')
+    parser.add_argument('--model', choices=MODELS, default='cas2Jpt')
     parser.add_argument('--mode', choices=['archive', 'fixed', 'replay', 'band'], default='archive')
-    parser.add_argument('--p', type=float, choices=P, default=.17)
+    parser.add_argument('--p', type=float, nargs='+', choices=P, default=[.17])
     parser.add_argument('--n', type=int, default=20)
     parser.add_argument('--nt', type=int, default=40)
     parser.add_argument('--period', type=int, choices=[10, 19], default=10)
+    parser.add_argument('--sigma-mv', type=int, help='also bound Gaussian dI/dV at +350 mV')
     args = parser.parse_args()
-    if args.model == 'natural3':
-        from alternative import natural_drive
-        model = natural_drive()
-    else:
-        model = cluster_drive(key=args.model[4:])
+    model = drive_by_name(args.model)
     L, h = (10, 1) if args.period == 10 else (19, 2)
-    result = certify(model, args.p, args.n, args.nt, args.mode, L, h)
-    tag = f'{model.name}_{args.mode}_{round(100*args.p)}_{args.n}_{args.nt}'
-    if L != 10:
-        tag += f'_{L}_{h}'
-    path = OUT/f'bound_{tag}.json'
-    save_json(path, result)
-    print(path.name, 'A', result['A'], 'A_pair', result['A_pair'], flush=True)
+    for p in args.p:
+        result = certify(model, p, args.n, args.nt, args.mode, L, h, sigma_mv=args.sigma_mv)
+        tag = f'{model.name}_{args.mode}_{round(100*p)}_{args.n}_{args.nt}'
+        if L != 10:
+            tag += f'_{L}_{h}'
+        if args.sigma_mv is not None:
+            tag += f'_d{args.sigma_mv}'
+        path = OUT/f'bound_{tag}.json'
+        save_json(path, result)
+        print(path.name, 'A', result['A'], 'A_pair', result['A_pair'], flush=True)
 
 
 if __name__ == '__main__':

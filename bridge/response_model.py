@@ -55,6 +55,24 @@ def cluster_drive(n=2,key='Jpt',**kw):
     a=series(n,**kw)
     return slope('cas'+str(n)+key,[q['d'] for q in a],[q[key] for q in a])
 
+MODELS = ('cas2Jpt', 'natural3', 'cas2J73', 'cas2J', 'cas3Jpt',
+          'cas2Jpt_cc', 'cas2Jpt_apical', 'cas2Jpt_radial')
+
+
+def drive_by_name(name):
+    """Keep each electronic control in a distinct output namespace."""
+    if name == 'natural3':
+        data = [json.loads((OUT/f'{i}_natural3.json').read_text()) for i in range(1, 5)]
+        return slope(name, [q['d'] for q in data], [q['Jpt'] for q in data])
+    if name not in MODELS:
+        raise ValueError(name)
+    label, _, control = name.partition('_')
+    kw = {'': {}, 'cc': dict(basis='cc-pvdz-dk'), 'apical': dict(apical=True),
+          'radial': dict(embedding=1)}[control]
+    m = cluster_drive(int(label[3]), label[4:], **kw)
+    return Drive(name, m.J, m.dJ)
+
+
 @lru_cache(None)
 def archive():
     return Archive()

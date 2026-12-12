@@ -12,24 +12,9 @@ from PIL import Image
 from digitize import decode
 from response_model import save,calculate,tip,P,cluster_drive,archive,solve
 from alternative import natural_drive
-from coherent import harmonic,pair_kernel
+from coherent import harmonic,pair_kernel,allowed,masses
 from maps import project
 from fit_junction import measured
-
-def allowed(x,sig):
-    # G_i -> G_i(1+delta_i), |delta_i| <= eps. Sharp sign threshold.
-    pos=x[x>0]@sig[x>0]
-    neg=-x[x<0]@sig[x<0]
-    return (np.sqrt(pos)-np.sqrt(neg))/(np.sqrt(pos)+np.sqrt(neg))
-
-def masses(H,high,p):
-    j=H.energy
-    lo=H.even[0,:,j==0].sum(0)*.5
-    a=H.even[0][:,(j>0)&(j<=high)].sum(1)+lo
-    b=H.even[0][:,j>0].sum(1)+lo
-    # Use the actual spectral sum. The zero-T step used for contacts differs
-    # slightly from the finite-temperature number equation.
-    return a,b
 
 def relative_area(a,sites,x,top,component):
     E=np.linspace(0,top,2001)
