@@ -206,7 +206,8 @@ def gather(record,info,verbose=False):
             else:
                 M=U*diagonal(normal[j])*Ut
             for (a,b),dest in out.items():
-                ca,sa=phases(x,y,a,b)
+                # Exchanging sample axes reverses the anomalous block.
+                ca,sa=phases(x,y,a,b,odd=paired)
                 if paired and abs(a)<abs(b):
                     ca,sa=-ca,-sa
                 terms=contract(M,ca,sa,L,nh,a,b)

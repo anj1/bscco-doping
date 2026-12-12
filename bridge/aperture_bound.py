@@ -147,9 +147,11 @@ def phase_tables(dists,n,L):
         u,v=x[a][0][i],x[a][1][i]
         s,t=y[b][0][j],y[b][1][j]
         return u*s-v*t,v*s+u*t
-    def lookup(i,j,a,b):
+    def lookup(i,j,a,b,odd=False):
         c,s=value(i,j,a,b)
         d,t=value(i,j,b,a)
+        if odd:
+            return (c-d)/2,(s-t)/2
         return (c+d)/2,(s+t)/2
     return lookup
 
